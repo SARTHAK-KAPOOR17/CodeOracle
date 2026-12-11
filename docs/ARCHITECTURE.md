@@ -54,10 +54,11 @@
 ## 4. Data model (MongoDB, Mongoose)
 ```js
 User         { githubId, login, avatarUrl, email, createdAt }
-Installation { installationId, accountLogin, accountType, userId, suspended, createdAt }
+Installation { installationId, accountId, accountLogin, accountType, installerGithubId,
+               userId, suspended, createdAt }   // userId set only after ownership is verified
 Repo         { githubRepoId, fullName, installationId, defaultBranch, isPrivate,
                indexedAt, indexedSha, active, createdAt }
-Analysis     { repoId, prNumber, prTitle, prAuthor, headSha, baseSha,
+Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, headRef,
                status: 'queued'|'running'|'completed'|'failed', error,
                riskScore, riskBreakdown: { hotspot, churn, testGap, staticSeverity, size },
                counts: { critical, high, medium, low },
@@ -72,6 +73,10 @@ Fix          { analysisId, issueIds, patch, status: 'pending'|'verified'|'failed
 CodeChunk    { repoId, sha, file, symbol, kind: 'function'|'class'|'method'|'module',
                lineStart, lineEnd, content, embedding: [Number] }  // Atlas vector index
 ```
+Models live in `packages/shared/src/models` and are shared by api and worker.
+
+**Installation ownership.** `installation_id` in the install callback comes from the browser and is untrusted. It is linked to the logged-in user only if (a) the installation account is that user's GitHub account, or (b) the `installation.created` webhook recorded that user as the installer (`sender`). Otherwise linking happens when the webhook arrives or when the installer first logs in. An already-linked installation is never re-assigned.
+
 Atlas Vector Search index on `codechunks`: field `embedding`, `numDimensions` = embedding model dims, `similarity: cosine`, filter field `repoId`.
 
 ## 5. Queue contracts (`packages/shared/queues.js`)

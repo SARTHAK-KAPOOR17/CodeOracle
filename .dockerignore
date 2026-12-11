@@ -17,3 +17,4 @@
 *.key
 docs
 eval
+**/testing

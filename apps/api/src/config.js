@@ -19,10 +19,24 @@ const schema = z
     COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
     GITHUB_CLIENT_ID: z.string().optional(),
     GITHUB_CLIENT_SECRET: z.string().optional(),
+    GITHUB_APP_ID: z.coerce.number().int().positive().optional(),
+    GITHUB_APP_SLUG: z
+      .string()
+      .regex(/^[a-z0-9-]{1,100}$/i, 'must be the GitHub App slug')
+      .optional(),
+    GITHUB_APP_PRIVATE_KEY_BASE64: z.string().optional(),
+    GITHUB_WEBHOOK_SECRET: z.string().min(20, 'must be at least 20 characters').optional(),
   })
   .superRefine((cfg, ctx) => {
     if (cfg.NODE_ENV === 'production') {
-      for (const key of ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET']) {
+      for (const key of [
+        'GITHUB_CLIENT_ID',
+        'GITHUB_CLIENT_SECRET',
+        'GITHUB_APP_ID',
+        'GITHUB_APP_SLUG',
+        'GITHUB_APP_PRIVATE_KEY_BASE64',
+        'GITHUB_WEBHOOK_SECRET',
+      ]) {
         if (!cfg[key])
           ctx.addIssue({ code: 'custom', path: [key], message: 'required in production' });
       }
@@ -47,5 +61,8 @@ export function loadConfig(env = process.env) {
     // SameSite=None is only honoured by browsers together with Secure.
     cookieSecure: cfg.NODE_ENV === 'production' || cfg.COOKIE_SAMESITE === 'none',
     githubOAuthEnabled: Boolean(cfg.GITHUB_CLIENT_ID && cfg.GITHUB_CLIENT_SECRET),
+    githubAppEnabled: Boolean(
+      cfg.GITHUB_APP_ID && cfg.GITHUB_APP_SLUG && cfg.GITHUB_APP_PRIVATE_KEY_BASE64,
+    ),
   });
 }

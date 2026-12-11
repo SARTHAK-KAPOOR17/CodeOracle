@@ -5,12 +5,18 @@
   "type": "module",
   "exports": {
     ".": "./src/index.js",
-    "./queues": "./src/queues.js"
+    "./queues": "./src/queues.js",
+    "./github": "./src/github.js",
+    "./models": "./src/models/index.js",
+    "./testing/mongo": "./src/testing/mongo.js"
   },
   "scripts": {
     "test": "vitest run"
   },
   "dependencies": {
+    "@octokit/app": "^15.1.6",
+    "@octokit/rest": "^21.1.1",
+    "mongoose": "^8.24.13",
     "zod": "^3.24.1"
   }
 }
