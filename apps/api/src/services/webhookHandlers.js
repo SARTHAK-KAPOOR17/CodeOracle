@@ -1,0 +1,152 @@
+import { z } from 'zod';
+import { Analysis, Installation, Repo } from '@faultline/shared/models';
+import { enqueueAnalysis } from '../lib/queues.js';
+import {
+  deactivateRepos,
+  removeInstallation,
+  syncRepos,
+  upsertInstallation,
+} from './installations.js';
+
+// Only the fields we use are validated; GitHub payloads carry much more.
+const account = z.object({ id: z.number(), login: z.string(), type: z.string() });
+const repoRef = z.object({ id: z.number(), full_name: z.string(), private: z.boolean() });
+const sender = z.object({ id: z.number() });
+
+const installationEvent = z.object({
+  action: z.string(),
+  installation: z.object({ id: z.number(), account }),
+  repositories: z.array(repoRef).optional(),
+  sender,
+});
+
+const installationReposEvent = z.object({
+  action: z.enum(['added', 'removed']),
+  installation: z.object({ id: z.number(), account }),
+  repositories_added: z.array(repoRef).default([]),
+  repositories_removed: z.array(z.object({ id: z.number() })).default([]),
+  sender,
+});
+
+const sha = z.string().regex(/^[0-9a-f]{40}$/);
+const pullRequestEvent = z.object({
+  action: z.string(),
+  number: z.number().int().positive(),
+  pull_request: z.object({
+    title: z.string().max(1024),
+    html_url: z.string().url(),
+    user: z.object({ login: z.string() }),
+    head: z.object({ sha, ref: z.string() }),
+    base: z.object({ sha }),
+  }),
+  repository: repoRef.extend({ default_branch: z.string().optional() }),
+  installation: z.object({ id: z.number() }),
+});
+
+const PR_ACTIONS = new Set(['opened', 'synchronize', 'reopened']);
+
+async function onInstallation(payload, { log }) {
+  const e = installationEvent.parse(payload);
+  const installationId = e.installation.id;
+  switch (e.action) {
+    case 'created':
+      await upsertInstallation({
+        installationId,
+        account: e.installation.account,
+        installerGithubId: e.sender.id,
+        suspended: false,
+      });
+      await syncRepos(installationId, e.repositories ?? [], { replace: true });
+      return { handled: 'installation.created' };
+    case 'deleted':
+      await removeInstallation(installationId);
+      return { handled: 'installation.deleted' };
+    case 'suspend':
+    case 'unsuspend':
+      await Installation.updateOne({ installationId }, { $set: { suspended: e.action === 'suspend' } });
+      return { handled: `installation.${e.action}` };
+    default:
+      log.debug({ action: e.action }, 'installation action ignored');
+      return { ignored: true };
+  }
+}
+
+async function onInstallationRepositories(payload) {
+  const e = installationReposEvent.parse(payload);
+  const installationId = e.installation.id;
+  if (e.repositories_added.length) await syncRepos(installationId, e.repositories_added);
+  if (e.repositories_removed.length) {
+    await deactivateRepos(
+      installationId,
+      e.repositories_removed.map((r) => r.id),
+    );
+  }
+  return { handled: `installation_repositories.${e.action}` };
+}
+
+async function upsertAnalysis(filter, onInsert, update) {
+  try {
+    return await Analysis.findOneAndUpdate(
+      filter,
+      { $setOnInsert: onInsert, $set: update },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).lean();
+  } catch (err) {
+    // Two concurrent deliveries can race on the unique index; the loser reads the winner's doc.
+    if (err?.code === 11000) return Analysis.findOne(filter).lean();
+    throw err;
+  }
+}
+
+async function onPullRequest(payload, { queues, log }) {
+  const e = pullRequestEvent.parse(payload);
+  if (!PR_ACTIONS.has(e.action)) return { ignored: true };
+
+  const installationId = e.installation.id;
+  const installation = await Installation.findOne({ installationId }).lean();
+  if (installation?.suspended) return { ignored: true, reason: 'installation suspended' };
+
+  const repo = await Repo.findOneAndUpdate(
+    { githubRepoId: e.repository.id },
+    {
+      $set: {
+        fullName: e.repository.full_name,
+        installationId,
+        isPrivate: e.repository.private,
+        ...(e.repository.default_branch && { defaultBranch: e.repository.default_branch }),
+      },
+      $setOnInsert: { active: true },
+    },
+    { upsert: true, new: true },
+  ).lean();
+  if (!repo.active) return { ignored: true, reason: 'repository inactive' };
+
+  const pr = e.pull_request;
+  const analysis = await upsertAnalysis(
+    { repoId: repo._id, prNumber: e.number, headSha: pr.head.sha },
+    { baseSha: pr.base.sha, headRef: pr.head.ref, status: 'queued' },
+    { prTitle: pr.title, prAuthor: pr.user.login, prUrl: pr.html_url },
+  );
+
+  // Re-deliveries of an already-started analysis do nothing; a still-queued one is re-enqueued,
+  // which BullMQ dedupes by jobId (covers a crash between the upsert and the enqueue).
+  if (analysis.status !== 'queued') return { analysisId: String(analysis._id), enqueued: false };
+
+  const jobId = await enqueueAnalysis(queues.analysis, {
+    repoId: String(repo._id),
+    analysisId: String(analysis._id),
+    installationId,
+    repoFullName: repo.fullName,
+    prNumber: e.number,
+    baseSha: pr.base.sha,
+    headSha: pr.head.sha,
+  });
+  log.info({ analysisId: String(analysis._id), repo: repo.fullName, prNumber: e.number, jobId }, 'analysis enqueued');
+  return { analysisId: String(analysis._id), enqueued: true };
+}
+
+export const WEBHOOK_HANDLERS = Object.freeze({
+  installation: onInstallation,
+  installation_repositories: onInstallationRepositories,
+  pull_request: onPullRequest,
+});

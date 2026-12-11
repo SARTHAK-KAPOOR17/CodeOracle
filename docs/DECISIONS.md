@@ -41,3 +41,7 @@ Each entry: decision, why, trade-off. Interviewers will ask about these — keep
 
 ### D10. GitHub App (not personal access tokens)
 - **Why:** user chooses exact repos, short-lived installation tokens, fine-grained permissions, webhooks built in.
+
+### D11. Static tools use bundled configs, never the repository's
+- **Why:** ESLint 9 configs are JavaScript (`eslint.config.js`), so loading a PR's config would execute attacker-controlled code inside the analyzer, which holds `INTERNAL_TOKEN`, the Gemini key and the Mongo URI. A PR could also add a `.gitleaks.toml` that allowlists its own secrets. The analyzer therefore always passes its own pinned configs (ESLint recommended rules, gitleaks defaults, semgrep `p/javascript` + `p/secrets`), runs tools with a minimal environment, and only on changed files.
+- **Trade-off:** repo-specific lint rules, plugins and TypeScript parsing are not applied, so some findings differ from what the team sees locally. **Upgrade path:** run repository configs inside the Day 8 sandbox (no network, no secrets).

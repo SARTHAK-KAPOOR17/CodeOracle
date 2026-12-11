@@ -1,29 +1,82 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import App from './App.jsx';
 
-function renderAt(path, meResponse) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => meResponse),
-  );
+const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+
+beforeAll(() => {
+  // Recharts' ResponsiveContainer needs ResizeObserver, which jsdom lacks.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
+/** meResponse answers /api/me; routes maps "METHOD path" or path to responses. */
+function renderAt(path, meResponse, routes = {}) {
+  const fetchMock = vi.fn(async (url, init = {}) => {
+    const { pathname, search } = new URL(url);
+    if (pathname === '/api/me') return meResponse;
+    const method = init.method ?? 'GET';
+    return (
+      routes[`${method} ${pathname}`] ??
+      routes[pathname + search] ??
+      routes[pathname] ??
+      json({ error: 'Not found' }, 404)
+    );
+  });
+  vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return fetchMock;
 }
 
-const unauthorized = { ok: false, status: 401, json: async () => ({ error: 'Not authenticated' }) };
-const me = {
-  ok: true,
-  status: 200,
-  json: async () => ({ id: '1', login: 'octocat', avatarUrl: 'https://a/b', email: null }),
+const unauthorized = json({ error: 'Not authenticated' }, 401);
+const me = json({ id: '1', login: 'octocat', avatarUrl: 'https://a/b', email: null });
+
+const analysis = (over = {}) => ({
+  id: 'a1',
+  repoId: 'r1',
+  prNumber: 7,
+  prTitle: 'Add payments',
+  prAuthor: 'bob',
+  prUrl: 'https://github.com/octocat/api/pull/7',
+  headSha: 'a'.repeat(40),
+  status: 'completed',
+  riskScore: 72,
+  issuesCount: 3,
+  durationMs: 2100,
+  llmTokens: { input: 1200, output: 300 },
+  costUsd: 0.0021,
+  counts: { critical: 1, high: 1, medium: 0, low: 1 },
+  tools: [
+    { name: 'gitleaks', status: 'ok', error: null },
+    { name: 'llm', status: 'skipped', error: null },
+  ],
+  createdAt: '2026-12-11T10:00:00.000Z',
+  ...over,
+});
+
+const overview = {
+  repos: 2,
+  analyses: 5,
+  prsAnalyzed: 4,
+  completed: 4,
+  failed: 1,
+  avgRisk: 41,
+  issues: { critical: 1, high: 2, medium: 3, low: 4, total: 10 },
+  llm: { inputTokens: 1000, outputTokens: 200, costUsd: 0.01 },
+  riskOverTime: [{ date: '2026-12-10', analyses: 2, avgRisk: 30 }],
+  recent: [analysis({ repoFullName: 'octocat/api' })],
 };
 
 afterEach(() => {
@@ -31,26 +84,201 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('App', () => {
-  it('shows the tagline and GitHub login when logged out', async () => {
+describe('landing', () => {
+  it('shows the tagline, how-it-works and both CTAs when logged out', async () => {
     renderAt('/', unauthorized);
-    expect(screen.getByText('Find the faultlines before they break.')).toBeTruthy();
-    expect(await screen.findByText('Login with GitHub')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
+      /Find the faultlines\s*before they break\./,
+    );
+    expect(screen.getByRole('heading', { name: 'How it works' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Install on GitHub/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View demo' }).getAttribute('href')).toBe('/demo');
   });
 
-  it('redirects /dashboard to the landing page when logged out', async () => {
+  it('redirects protected pages to the landing page when logged out', async () => {
     renderAt('/dashboard', unauthorized);
-    expect(await screen.findByText('Login with GitHub')).toBeTruthy();
-  });
-
-  it('shows the user on the dashboard when logged in', async () => {
-    renderAt('/dashboard', me);
-    expect(await screen.findByText('octocat')).toBeTruthy();
-    expect(screen.getByText('Log out')).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy();
   });
 
   it('shows an error after a failed login', async () => {
     renderAt('/?login=failed', unauthorized);
     expect(await screen.findByRole('alert')).toBeTruthy();
+  });
+});
+
+describe('overview', () => {
+  it('shows stat cards, the risk chart and recent analyses', async () => {
+    renderAt('/dashboard', me, { '/api/stats/overview': json(overview) });
+    expect(await screen.findByText('octocat')).toBeTruthy();
+    expect(await screen.findByText('PRs analyzed')).toBeTruthy();
+    expect(screen.getByText('10')).toBeTruthy();
+    expect(screen.getByText('41')).toBeTruthy();
+    expect(await screen.findByRole('img', { name: /risk score over time/i })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Add payments' }).getAttribute('href')).toBe(
+      '/analyses/a1',
+    );
+    expect(screen.getByRole('link', { name: 'octocat/api' })).toBeTruthy();
+  });
+
+  it('shows an error state with retry when the stats fail', async () => {
+    renderAt('/dashboard', me, { '/api/stats/overview': json({ error: 'boom' }, 500) });
+    expect(await screen.findByText('Could not load your overview.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Try again/ })).toBeTruthy();
+  });
+
+  it('shows the sidebar navigation and the install result notice', async () => {
+    renderAt('/dashboard?install=success', me, { '/api/stats/overview': json(overview) });
+    expect(await screen.findByText(/GitHub App installed/)).toBeTruthy();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    for (const name of ['Overview', 'Repositories', 'Settings']) {
+      expect(within(nav).getByRole('link', { name })).toBeTruthy();
+    }
+  });
+});
+
+describe('repositories', () => {
+  it('lists repo cards with visibility, risk and last analysis', async () => {
+    renderAt('/repos', me, {
+      '/api/repos': json({
+        items: [
+          {
+            id: 'r1',
+            fullName: 'octocat/api',
+            isPrivate: true,
+            analysesCount: 2,
+            avgRisk: 75,
+            lastAnalysis: { id: 'a1', prNumber: 7, status: 'running', createdAt: null },
+          },
+        ],
+      }),
+    });
+    expect(await screen.findByText('octocat/api')).toBeTruthy();
+    expect(screen.getByText('Private')).toBeTruthy();
+    expect(screen.getByText('risk 75')).toBeTruthy();
+    expect(screen.getByText('running')).toBeTruthy();
+  });
+
+  it('shows an empty state with a connect CTA', async () => {
+    renderAt('/repos', me, { '/api/repos': json({ items: [] }) });
+    expect(await screen.findByText('No repositories connected yet')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /Connect repository/ }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('repo detail', () => {
+  const page = (n, total) =>
+    json({
+      repo: { id: 'r1', fullName: 'octocat/api', isPrivate: false, avgRisk: 20 },
+      items: [analysis({ id: `a${n}`, prTitle: `PR on page ${n}` })],
+      page: n,
+      pageSize: 20,
+      total,
+    });
+
+  it('lists PR analyses and paginates', async () => {
+    renderAt('/repos/r1', me, {
+      '/api/repos/r1/analyses?page=1': page(1, 25),
+      '/api/repos/r1/analyses?page=2': page(2, 25),
+    });
+    expect(await screen.findByText('PR on page 1')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'octocat/api' })).toBeTruthy();
+    expect(screen.getByText('bob')).toBeTruthy();
+    expect(screen.getByText('Page 1 of 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    expect(await screen.findByText('PR on page 2')).toBeTruthy();
+  });
+
+  it('shows not found for an unknown repository', async () => {
+    renderAt('/repos/missing', me);
+    expect(await screen.findByText('Repository not found.')).toBeTruthy();
+  });
+});
+
+describe('analysis detail', () => {
+  const detail = (over = {}) =>
+    json({
+      analysis: analysis(over),
+      repo: { id: 'r1', fullName: 'octocat/api' },
+      issues: [
+        {
+          id: 'i1',
+          file: 'src/pay.js',
+          lineStart: 10,
+          lineEnd: 10,
+          severity: 'high',
+          source: 'llm',
+          category: 'bug',
+          title: 'Amount can be negative',
+          explanation: 'No validation before charging.',
+          suggestion: 'Reject amounts <= 0.',
+          confidence: 0.8,
+        },
+        {
+          id: 'i2',
+          file: 'config/.env',
+          lineStart: 2,
+          lineEnd: 2,
+          severity: 'critical',
+          source: 'gitleaks',
+          category: 'secret',
+          title: 'Hard-coded API key',
+          explanation: null,
+          suggestion: null,
+        },
+      ],
+      fixes: [],
+    });
+
+  it('shows the header, metrics and issues grouped by file', async () => {
+    renderAt('/analyses/a1', me, { '/api/analyses/a1': detail() });
+    expect(await screen.findByRole('link', { name: /Add payments/ })).toBeTruthy();
+    expect(screen.getByText('2.1 s')).toBeTruthy();
+    expect(screen.getByText('1.5K')).toBeTruthy();
+    expect(screen.getByText('< $0.01')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Risk score 72 of 100' })).toBeTruthy();
+    const files = screen.getAllByText(/^(src\/pay\.js|config\/\.env)$/).map((n) => n.textContent);
+    expect(files).toEqual(['config/.env', 'src/pay.js']);
+    expect(screen.getByText('gitleaks', { selector: 'span.font-mono' })).toBeTruthy();
+    expect(screen.getByText('Reject amounts <= 0.')).toBeTruthy();
+    expect(screen.getByText('Confidence 80%')).toBeTruthy();
+  });
+
+  it('re-runs the analysis with a JSON POST', async () => {
+    const fetchMock = renderAt('/analyses/a1', me, {
+      '/api/analyses/a1': detail(),
+      'POST /api/analyses/a1/rerun': json({ analysis: analysis({ status: 'queued' }) }, 202),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Re-run/ }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) => url.endsWith('/api/analyses/a1/rerun') && init?.method === 'POST',
+        ),
+      ).toBe(true),
+    );
+    const [, init] = fetchMock.mock.calls.find(([url]) => url.endsWith('/rerun'));
+    expect(init.headers['content-type']).toBe('application/json');
+  });
+
+  it('disables re-run while the analysis is in progress and shows a pending gauge', async () => {
+    renderAt('/analyses/a1', me, {
+      '/api/analyses/a1': detail({ status: 'running', riskScore: null }),
+    });
+    const button = await screen.findByRole('button', { name: /Analyzing/ });
+    expect(button.disabled).toBe(true);
+    expect(screen.getByRole('img', { name: 'Risk score not available yet' })).toBeTruthy();
+  });
+});
+
+describe('demo and settings', () => {
+  it('shows the demo placeholder without login', () => {
+    renderAt('/demo', unauthorized);
+    expect(screen.getByText('The live demo is on its way')).toBeTruthy();
+  });
+
+  it('shows the account on the settings page', async () => {
+    renderAt('/settings', me);
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(screen.getByText('No public email')).toBeTruthy();
   });
 });

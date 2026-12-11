@@ -1,13 +1,23 @@
 import { Redis } from 'ioredis';
+import { QUEUES } from '@faultline/shared';
+import { createGitHubApp } from '@faultline/shared/github';
+import { mongoose } from '@faultline/shared/models';
+import { createAnalyzerClient } from './analyzerClient.js';
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
+import { createAnalysisProcessor } from './processors/analysis.js';
 import { startWorkers } from './workers.js';
 
 const bootLogger = createLogger();
 
 let config;
+let githubApp;
 try {
   config = loadConfig();
+  githubApp = createGitHubApp({
+    appId: config.GITHUB_APP_ID,
+    privateKeyBase64: config.GITHUB_APP_PRIVATE_KEY_BASE64,
+  });
 } catch (err) {
   bootLogger.fatal(err.message);
   process.exit(1);
@@ -18,8 +28,30 @@ const logger = createLogger({ level: config.LOG_LEVEL });
 const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
 connection.on('error', (err) => logger.error({ err: { message: err.message } }, 'redis error'));
 
-// Processors are registered per day: analysis (Day 2), index-repo (Day 6), autofix (Day 8).
-const processors = {};
+try {
+  await mongoose.connect(config.MONGODB_URI, { serverSelectionTimeoutMS: 15_000 });
+} catch (err) {
+  // Never log the URI (it contains credentials). Exit and let the restart policy retry.
+  logger.fatal({ err: { name: err.name, message: err.message } }, 'mongo connection failed');
+  process.exit(1);
+}
+
+// index-repo (Day 6) and autofix (Day 8) are registered on their days.
+const processors = {
+  [QUEUES.ANALYSIS]: createAnalysisProcessor({
+    githubApp,
+    appId: config.GITHUB_APP_ID,
+    pricing: {
+      inputPerMTok: config.LLM_INPUT_USD_PER_MTOK,
+      outputPerMTok: config.LLM_OUTPUT_USD_PER_MTOK,
+    },
+    analyzer: createAnalyzerClient({
+      baseUrl: config.ANALYZER_URL,
+      internalToken: config.INTERNAL_TOKEN,
+      timeoutMs: config.ANALYZER_TIMEOUT_MS,
+    }),
+  }),
+};
 
 await connection.ping();
 const workers = startWorkers({ processors, connection, logger });
@@ -29,6 +61,7 @@ async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
   await Promise.allSettled(workers.map((w) => w.close()));
   await connection.quit().catch(() => {});
+  await mongoose.disconnect().catch(() => {});
   process.exit(0);
 }
 process.on('SIGTERM', shutdown);

@@ -38,6 +38,13 @@ describe('withValidation', () => {
 describe('worker loadConfig', () => {
   it('requires a strong INTERNAL_TOKEN', () => {
     expect(() => loadConfig({ INTERNAL_TOKEN: 'change-me' })).toThrow(/INTERNAL_TOKEN/);
-    expect(loadConfig({ INTERNAL_TOKEN: 'y'.repeat(32) }).REDIS_URL).toBe('redis://redis:6379');
+    expect(
+      loadConfig({
+        INTERNAL_TOKEN: 'y'.repeat(32),
+        MONGODB_URI: 'mongodb://localhost/x',
+        GITHUB_APP_ID: '123',
+        GITHUB_APP_PRIVATE_KEY_BASE64: 'a2V5',
+      }).REDIS_URL,
+    ).toBe('redis://redis:6379');
   });
 });

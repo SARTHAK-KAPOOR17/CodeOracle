@@ -1,0 +1,36 @@
+[
+  {
+    "RuleID": "aws-access-token",
+    "Description": "Identified a pattern that may indicate AWS credentials, risking unauthorized cloud resource access and data breaches on AWS platforms.",
+    "StartLine": 4,
+    "EndLine": 4,
+    "StartColumn": 18,
+    "EndColumn": 37,
+    "Match": "REDACTED",
+    "Secret": "AKIAIOSFODNN7EXAMPLE",
+    "File": "/tmp/faultline-gitleaks-x/src/src/user.js",
+    "SymlinkFile": "",
+    "Commit": "",
+    "Entropy": 3.68,
+    "Author": "",
+    "Email": "",
+    "Date": "",
+    "Message": "",
+    "Tags": [],
+    "Fingerprint": "/tmp/faultline-gitleaks-x/src/src/user.js:aws-access-token:4"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "Description": "Detected a Generic API Key",
+    "StartLine": 40,
+    "EndLine": 40,
+    "Secret": "zzzzzzzzzzzzzzzzzzzzzzzz",
+    "File": "/tmp/faultline-gitleaks-x/src/src/user.js"
+  },
+  {
+    "RuleID": "generic-api-key",
+    "Description": "Outside the checkout",
+    "StartLine": 1,
+    "File": "/etc/passwd"
+  }
+]

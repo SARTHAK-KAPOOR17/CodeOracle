@@ -1,0 +1,6 @@
+# Bundled gitleaks config. Passed explicitly so a repository's own .gitleaks.toml
+# (attacker-controlled in a PR) cannot allowlist its secrets.
+title = "faultline"
+
+[extend]
+useDefault = true

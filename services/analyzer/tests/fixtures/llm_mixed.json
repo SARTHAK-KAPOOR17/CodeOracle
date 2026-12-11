@@ -1,0 +1,70 @@
+{
+  "findings": [
+    {
+      "file": "src/pay.js",
+      "line_start": 12,
+      "line_end": 12,
+      "severity": "high",
+      "category": "logic",
+      "title": "Balance check is inverted",
+      "explanation": "Users with enough balance are rejected and users without it are charged.",
+      "suggestion": "Use `if (user.balance < total) return false;`.",
+      "confidence": 0.9
+    },
+    {
+      "file": "src/util.js",
+      "line_start": 2,
+      "line_end": 2,
+      "severity": "medium",
+      "category": "bug",
+      "title": "Off-by-one: returns undefined",
+      "explanation": "items[items.length] is always undefined.",
+      "suggestion": "Use items[items.length - 1].",
+      "confidence": 0.95
+    },
+    {
+      "file": "src/pay.js",
+      "line_start": 9,
+      "line_end": 9,
+      "severity": "high",
+      "category": "bug",
+      "title": "Unchanged context line",
+      "explanation": "Line 9 is context, not added.",
+      "suggestion": "",
+      "confidence": 0.9
+    },
+    {
+      "file": "src/other.js",
+      "line_start": 1,
+      "line_end": 1,
+      "severity": "high",
+      "category": "bug",
+      "title": "File not in the diff",
+      "explanation": "",
+      "suggestion": "",
+      "confidence": 0.9
+    },
+    {
+      "file": "src/util.js",
+      "line_start": 1,
+      "line_end": 1,
+      "severity": "low",
+      "category": "bug",
+      "title": "Low confidence guess",
+      "explanation": "",
+      "suggestion": "",
+      "confidence": 0.3
+    },
+    {
+      "file": "src/util.js",
+      "line_start": 2,
+      "line_end": 2,
+      "severity": "catastrophic",
+      "category": "bug",
+      "title": "Invalid severity",
+      "explanation": "",
+      "suggestion": "",
+      "confidence": 0.9
+    }
+  ]
+}
