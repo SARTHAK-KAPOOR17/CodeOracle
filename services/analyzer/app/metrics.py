@@ -25,3 +25,9 @@ RAG_CONTEXT_ITEMS = Histogram(
     buckets=(0, 1, 2, 4, 8, 16, 32, 64),
 )
 INDEXED_CHUNKS = Counter("faultline_indexed_chunks_total", "Code chunks written to the index")
+
+RISK_SCORE = Histogram(
+    "faultline_risk_score",
+    "Bug Risk Score (0-100) of analyzed PRs",
+    buckets=(10, 20, 30, 40, 50, 60, 70, 80, 90, 100),
+)

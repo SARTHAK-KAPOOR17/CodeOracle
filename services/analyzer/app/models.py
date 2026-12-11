@@ -55,7 +55,7 @@ class LlmTokens(BaseModel):
 class ToolRun(BaseModel):
     """Outcome of one tool or the LLM review. A failed one does not fail the whole analysis."""
 
-    name: Literal["gitleaks", "eslint", "semgrep", "rag", "llm"]
+    name: Literal["gitleaks", "eslint", "semgrep", "rag", "llm", "risk"]
     status: Literal["ok", "failed", "timeout", "skipped"]
     duration_ms: int
     findings: int = 0
@@ -81,9 +81,28 @@ class IndexResponse(BaseModel):
     reason: str | None = None
 
 
+RiskFactorName = Literal["hotspot", "churn", "test_gap", "static_severity", "size"]
+
+
+class RiskFactor(BaseModel):
+    name: RiskFactorName
+    weight: int  # maximum points this factor can add
+    signal: float = Field(ge=0, le=1)  # normalized 0-1
+    points: float = Field(ge=0)  # weight * signal, rounded to 0.1
+
+
+class Risk(BaseModel):
+    score: int = Field(ge=0, le=100)  # round(sum of weight * signal)
+    level: Literal["low", "medium", "high"]  # < 40, 40-69, >= 70
+    factors: list[RiskFactor]
+    reasons: list[str] = Field(max_length=3)  # the biggest contributors, human-readable
+    # "unavailable": git history could not be read, so hotspot and churn count as 0.
+    history: Literal["ok", "unavailable", "not_needed"]
+
+
 class AnalyzeResponse(BaseModel):
     findings: list[Finding]
-    risk: None = None  # computed on Day 7
+    risk: Risk | None = None
     files_changed: int
     llm_tokens: LlmTokens = LlmTokens()
     duration_ms: int

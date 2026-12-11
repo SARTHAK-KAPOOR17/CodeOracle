@@ -60,7 +60,8 @@ Repo         { githubRepoId, fullName, installationId, defaultBranch, isPrivate,
                indexedAt, indexedSha, indexedChunks, active, createdAt }
 Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, headRef,
                status: 'queued'|'running'|'completed'|'failed', error,
-               riskScore, riskBreakdown: { hotspot, churn, testGap, staticSeverity, size },
+               riskScore, riskBreakdown: { hotspot, churn, testGap, staticSeverity, size },  // points
+               riskReasons: [string] (≤3), riskHistory: ok|unavailable|not_needed, checkRunId,
                counts: { critical, high, medium, low },
                tools: [{ name, status, error }],
                analyzedAt, reviewId, reviewPostedAt,   // retry checkpoints (no 2nd LLM call / review)
@@ -105,7 +106,7 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 | GET | `/install/callback` | Post-install redirect, link installation to user |
 | GET | `/repos` | User's repos + last risk |
 | GET | `/repos/:id/analyses?page=` | PR analyses |
-| GET | `/analyses/:id` | Analysis + issues + fixes |
+| GET | `/analyses/:id` | Analysis (incl. `riskScore`, `riskBreakdown` in points, `riskReasons`, `riskHistory`) + issues + fixes |
 | POST | `/analyses/:id/rerun` | Re-enqueue a `completed`/`failed` analysis → 202 `{ analysis }`. Needs a JSON body (415 otherwise, CSRF guard); 409 if queued/running or repo inactive; 404 if not the user's. Clears `analyzedAt` so the analyzer + LLM run again; keeps `reviewPostedAt`/`reviewId` (same head SHA, so no second inline review) and `summaryCommentId` (the summary is updated in place). Job id `repoId-prNumber-headSha-rerun-N` |
 | GET | `/stats/overview` | `{ repos, analyses, prsAnalyzed, completed, failed, avgRisk, issues{critical,high,medium,low,total}, llm{inputTokens,outputTokens,costUsd}, riskOverTime[{date,analyses,avgRisk}] (30 days, UTC), recent[] }` for the user's active repos. Fix success rate is added with auto-fix (Day 8) |
 | GET | `/demo/*` | Read-only demo data (no auth) |
@@ -121,11 +122,16 @@ POST /v1/analyze  AnalyzeRequest  { repo_full_name, token, base_sha, head_sha, p
                   AnalyzeResponse { findings: [Finding], risk: Risk | null, files_changed: int,
                                     llm_tokens: {input, output}, duration_ms,
                                     tools: [{ name: gitleaks|eslint|semgrep|llm,
-                                              status: ok|failed|timeout|skipped,  // + rag
+                                              status: ok|failed|timeout|skipped,  // + rag, risk
                                               duration_ms, findings, error }] }
                   Errors: 401 bad internal token, 422 invalid request (input never echoed),
                           502 clone/fetch failed (worker retries). A failing tool does not
                           fail the request; it is reported in `tools`.
+Risk              { score: 0-100, level: low|medium|high,
+                    factors: [{ name: hotspot|churn|test_gap|static_severity|size,
+                                weight, signal: 0-1, points }],
+                    reasons: [string] (≤3, biggest first), history: ok|unavailable|not_needed }
+                    // history "unavailable": git log failed; hotspot/churn count 0, tools[risk]=failed
 Finding           { source, rule_id, file, line_start, line_end, severity, category, title,
                     explanation, suggestion, confidence, fingerprint }
 POST /v1/index    { repo_id, repo_full_name, token, sha }
@@ -166,7 +172,8 @@ Internal auth: header `X-Internal-Token` shared secret; analyzer is not exposed 
 1. One review (`event: COMMENT`) on `headSha` with up to 15 inline comments, most severe first. Lines are checked against GitHub's own PR patch first; if GitHub still answers 422 the issues are listed in the summary instead.
 2. One summary comment carrying `<!-- faultline-summary -->`, posted by the app. On later pushes it is found (stored id of the PR's previous analysis, else marker + `performed_via_github_app.id`) and **updated**, never duplicated.
 3. All tool/LLM text is escaped (`<` → `&lt;`, `@` mentions neutralized) so it cannot inject HTML, fake markers or pings.
-4. 401/403/404 while posting → analysis still `completed`, with `error` explaining that comments were not posted. App permissions needed: Pull requests (write), Issues (write).
+4. 401/403/404 while posting → analysis still `completed`, with `error` explaining that comments were not posted. App permissions needed: Pull requests (write), Issues (write), Checks (write).
+5. Risk (Day 7): the summary comment starts with the score and its top reasons. A `Faultline Risk` check run on `headSha`: `success` < `RISK_WARN_AT` (40) ≤ `neutral` < `RISK_FAIL_AT` (70) ≤ `failure`; its page shows the factor table. Created once per analysis and updated afterwards (`checkRunId`); a 403 (no Checks permission) leaves the analysis `completed` with an `error`.
 
 ### LLM finding schema (strict)
 ```json
@@ -250,6 +257,8 @@ CONTEXT_TOKEN_BUDGET=6000    # related code per LLM request
 INDEX_MAX_FILES=3000
 INDEX_MAX_CHUNKS=10000
 ANALYZER_INDEX_TIMEOUT_MS=900000   # worker -> analyzer /v1/index
+RISK_WARN_AT=40                    # risk check: success below, neutral from here
+RISK_FAIL_AT=70                    # risk check: failure at or above
 # sandbox
 SANDBOX_IMAGE=node:20-bookworm-slim
 SANDBOX_TIMEOUT_SEC=180
