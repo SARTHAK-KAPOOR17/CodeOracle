@@ -113,7 +113,10 @@ describe('overview', () => {
     expect(await screen.findByText('PRs analyzed')).toBeTruthy();
     expect(screen.getByText('10')).toBeTruthy();
     expect(screen.getByText('41')).toBeTruthy();
-    expect(await screen.findByRole('img', { name: /risk score over time/i })).toBeTruthy();
+    // The chart is lazy-loaded; a cold Vite transform of Recharts can exceed the 1s default.
+    expect(
+      await screen.findByRole('img', { name: /risk score over time/i }, { timeout: 5000 }),
+    ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Add payments' }).getAttribute('href')).toBe(
       '/analyses/a1',
     );
