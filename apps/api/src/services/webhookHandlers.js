@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { enqueueIndexRepo } from '@faultline/shared';
 import { Analysis, Installation, Repo } from '@faultline/shared/models';
 import { enqueueAnalysis } from '../lib/queues.js';
 import {
@@ -45,7 +46,35 @@ const pullRequestEvent = z.object({
 
 const PR_ACTIONS = new Set(['opened', 'synchronize', 'reopened']);
 
-async function onInstallation(payload, { log }) {
+/**
+ * Queue indexing (RAG, Day 6) for newly connected repos that have no index yet. Best effort:
+ * a failure only delays indexing, because the first analysis of a repo triggers it as well.
+ */
+async function enqueueIndexing(installationId, githubRepoIds, { queues, log }) {
+  if (!queues?.indexRepo || !githubRepoIds.length) return 0;
+  const repos = await Repo.find({
+    installationId,
+    githubRepoId: { $in: githubRepoIds },
+    active: true,
+    indexedSha: null,
+  })
+    .select({ _id: 1, fullName: 1 })
+    .lean();
+  const results = await Promise.allSettled(
+    repos.map((r) =>
+      enqueueIndexRepo(queues.indexRepo, {
+        repoId: String(r._id),
+        installationId,
+        repoFullName: r.fullName,
+      }),
+    ),
+  );
+  const failed = results.filter((r) => r.status === 'rejected').length;
+  if (failed) log.warn({ installationId, failed }, 'could not enqueue repo indexing');
+  return repos.length - failed;
+}
+
+async function onInstallation(payload, { queues, log }) {
   const e = installationEvent.parse(payload);
   const installationId = e.installation.id;
   switch (e.action) {
@@ -57,6 +86,11 @@ async function onInstallation(payload, { log }) {
         suspended: false,
       });
       await syncRepos(installationId, e.repositories ?? [], { replace: true });
+      await enqueueIndexing(
+        installationId,
+        (e.repositories ?? []).map((r) => r.id),
+        { queues, log },
+      );
       return { handled: 'installation.created' };
     case 'deleted':
       await removeInstallation(installationId);
@@ -71,10 +105,17 @@ async function onInstallation(payload, { log }) {
   }
 }
 
-async function onInstallationRepositories(payload) {
+async function onInstallationRepositories(payload, { queues, log }) {
   const e = installationReposEvent.parse(payload);
   const installationId = e.installation.id;
-  if (e.repositories_added.length) await syncRepos(installationId, e.repositories_added);
+  if (e.repositories_added.length) {
+    await syncRepos(installationId, e.repositories_added);
+    await enqueueIndexing(
+      installationId,
+      e.repositories_added.map((r) => r.id),
+      { queues, log },
+    );
+  }
   if (e.repositories_removed.length) {
     await deactivateRepos(
       installationId,

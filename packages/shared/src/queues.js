@@ -26,12 +26,13 @@ export const analysisJobSchema = z
   })
   .strict();
 
+// sha is optional: without it the worker indexes the head of the default branch.
 export const indexRepoJobSchema = z
   .object({
     repoId: objectId,
     installationId: positiveInt,
     repoFullName,
-    sha,
+    sha: sha.optional(),
   })
   .strict();
 
@@ -78,7 +79,20 @@ export const CONCURRENCY = Object.freeze({
 
 /** Deterministic job ids used for dedupe (CLAUDE.md rule 5). BullMQ forbids ':' in custom ids, so '-' is used. */
 export const analysisJobId = ({ repoId, prNumber, headSha }) => `${repoId}-${prNumber}-${headSha}`;
-export const indexJobId = ({ repoId, sha: s }) => `${repoId}-${s}`;
+export const indexJobId = ({ repoId, sha: s }) => `${repoId}-${s ?? 'latest'}`;
+
+/**
+ * Enqueue an index-repo job. A "latest" job (no sha) is removed once finished, so a later
+ * trigger can index again; while it is waiting/running, duplicates are no-ops (one per repo).
+ */
+export async function enqueueIndexRepo(queue, data) {
+  const job = parseJob(QUEUES.INDEX_REPO, data);
+  const jobId = indexJobId(job);
+  const opts = { ...JOB_OPTIONS[QUEUES.INDEX_REPO], jobId };
+  if (!job.sha) Object.assign(opts, { removeOnComplete: true, removeOnFail: { age: 3600 } });
+  await queue.add(QUEUES.INDEX_REPO, job, opts);
+  return jobId;
+}
 
 /** Validate job data for a queue; throws ZodError on invalid input. */
 export function parseJob(queueName, data) {

@@ -38,6 +38,7 @@ const repoSchema = new Schema(
     isPrivate: { type: Boolean, default: false },
     indexedAt: Date,
     indexedSha: String,
+    indexedChunks: Number,
     active: { type: Boolean, default: true },
   },
   { timestamps: true },

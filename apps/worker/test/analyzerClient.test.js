@@ -79,4 +79,29 @@ describe('analyzer client', () => {
     const err = await analyzer.analyze({}).catch((e) => e);
     expect(err.retryable).toBe(true);
   });
+
+  it('posts index requests and validates the response', async () => {
+    const { analyzer, fetchImpl } = client(
+      json(200, { status: 'indexed', chunks: 3, files: 1, duration_ms: 50 }),
+    );
+    const body = {
+      repo_id: 'a'.repeat(24),
+      repo_full_name: 'o/r',
+      token: 't',
+      sha: 'b'.repeat(40),
+    };
+    expect(await analyzer.index(body)).toMatchObject({ status: 'indexed', chunks: 3 });
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(String(url)).toBe('http://analyzer:8000/v1/index');
+    expect(init.headers['x-internal-token']).toBe(INTERNAL);
+
+    await expect(client(json(200, { status: 'weird' })).analyzer.index(body)).rejects.toThrow(
+      /invalid response/,
+    );
+    const err = await client(json(503, { detail: 'secret scan failed' }))
+      .analyzer.index(body)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(AnalyzerError);
+    expect(err.retryable).toBe(true);
+  });
 });

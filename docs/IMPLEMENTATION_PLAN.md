@@ -283,12 +283,11 @@ Then manually: record a 2-min demo video (open PR → comments → risk check �
 |---|---|---|
 | 0 | ⬜ | Manual setup (Atlas, Gemini key, GitHub App, playground repo) — owner action |
 | 1 | 🟡 | Monorepo, service skeletons, compose, GitHub OAuth merged (PRs #6, #7, #8). Pending: manual login test with real GitHub App + Atlas credentials. |
-| 2 | 🟡 | App client, install flow, repos REST (#13); HMAC webhooks + idempotent analysis queue, placeholder worker, dashboard repos/analyses pages (feat/webhooks-queue). Pending: end-to-end test with real GitHub App + tunnel. |
-| 3 | 🟡 | Analyzer /v1/analyze (clone, diff, gitleaks + ESLint + Semgrep on changed lines), worker saves Issues + counts (feat/analyzer-static, stacked on Day 2). Pending: docker build + PR with hardcoded key end-to-end. |
-| 4 | 🟡 | Gemini review (JSON schema, retries, token budget, secret redaction) + inline review (max 15) + single updated summary comment (feat/llm-review, stacked on Day 3). Pending: real Gemini key + PR end-to-end. |
-| 5 | 🟡 | Dark dashboard: sidebar layout, Overview (stat cards, risk chart, recent), Repositories cards, repo detail with pagination, analysis detail (issues by file, re-run), landing, loading/error/empty states, responsive; `GET /stats/overview` + `POST /analyses/:id/rerun` (feat/dashboard-ui, stacked on Day 4). Pending: check with real data; `/demo` is a placeholder until F4.6. |
-| 5 | ⬜ | |
-| 6 | ⬜ | |
+| 2 | 🟡 | App client, install flow, repos REST (#13); HMAC webhooks + idempotent analysis queue, placeholder worker, dashboard repos/analyses pages (merged to main via #17). Pending: end-to-end test with real GitHub App + tunnel. |
+| 3 | 🟡 | Analyzer /v1/analyze (clone, diff, gitleaks + ESLint + Semgrep on changed lines), worker saves Issues + counts (merged to main via #17). Pending: docker build + PR with hardcoded key end-to-end. |
+| 4 | 🟡 | Gemini review (JSON schema, retries, token budget, secret redaction) + inline review (max 15) + single updated summary comment (merged to main via #17). Pending: real Gemini key + PR end-to-end. |
+| 5 | 🟡 | Dark dashboard: sidebar layout, Overview (stat cards, risk chart, recent), Repositories cards, repo detail with pagination, analysis detail (issues by file, re-run), landing, loading/error/empty states, responsive; `GET /stats/overview` + `POST /analyses/:id/rerun` (#17, merged; chart test timeout fix in #16). Pending: check with real data; `/demo` is a placeholder until F4.6. |
+| 6 | 🟡 | RAG: tree-sitter JS/TS chunker, Gemini embeddings (batches of 100, retries), `codechunks` in Atlas with `$vectorSearch` (docs/atlas-vector-index.json), secret redaction before indexing (fail closed), `POST /v1/index`, `index-repo` jobs on install/repos added/first analysis, callers + similar code under "Related code" in the review prompt within `CONTEXT_TOKEN_BUDGET`, `stage="rag"` metric (feat/rag-indexing). Pending: create the Atlas vector index, index the playground repo, PR that breaks a caller's contract end-to-end. |
 | 7 | ⬜ | |
 | 8 | ⬜ | |
 | 9 | ⬜ | |

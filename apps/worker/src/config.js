@@ -11,6 +11,8 @@ const schema = z.object({
     .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
   // Analyzer call timeout: clone + static tools (Day 3), more once the LLM is added.
   ANALYZER_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(1_800_000).default(300_000),
+  // Indexing a whole repository (clone + chunk + embed) takes longer than one PR analysis.
+  ANALYZER_INDEX_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(3_600_000).default(900_000),
   GITHUB_APP_ID: z.string().regex(/^\d+$/, 'must be the numeric GitHub App id'),
   GITHUB_APP_PRIVATE_KEY_BASE64: z.string().min(1),
   // Optional USD prices per 1M tokens for the cost estimate (see your Gemini model's pricing).

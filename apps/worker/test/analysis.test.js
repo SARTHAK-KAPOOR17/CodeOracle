@@ -115,6 +115,7 @@ describe('analysis processor', () => {
       head_sha: SHA,
       pr_title: 'Add payments',
       pr_body: 'Adds payments. @someone please review',
+      repo_id: String(a.repoId),
     });
 
     const done = await Analysis.findById(a._id).lean();
@@ -263,5 +264,48 @@ describe('isFinalFailure', () => {
     expect(
       isFinalFailure({ attemptsMade: 1, opts: { attempts: 3 } }, new UnrecoverableError('x')),
     ).toBe(true);
+  });
+});
+
+describe('analysis -> indexing trigger (Day 6)', () => {
+  it('queues indexing when the repository has no index yet', async () => {
+    const a = await makeAnalysis();
+    const enqueueIndex = vi.fn(async () => 'job');
+    const d = deps();
+    await createAnalysisProcessor({ ...d, enqueueIndex }).process(jobData(a), { log });
+    expect(enqueueIndex).toHaveBeenCalledWith({
+      repoId: String(a.repoId),
+      installationId: 55,
+      repoFullName: 'o/r',
+    });
+    expect((await Analysis.findById(a._id).lean()).status).toBe('completed');
+  });
+
+  it('does not queue indexing for an indexed repo, and survives enqueue failures', async () => {
+    const a = await makeAnalysis();
+    await Repo.updateOne({ _id: a.repoId }, { $set: { indexedSha: 'f'.repeat(40) } });
+    const enqueueIndex = vi.fn(async () => 'job');
+    await createAnalysisProcessor({ ...deps(), enqueueIndex }).process(jobData(a), {
+      log,
+    });
+    expect(enqueueIndex).not.toHaveBeenCalled();
+
+    await Repo.updateOne({ _id: a.repoId }, { $unset: { indexedSha: 1 } });
+    const b = await Analysis.create({
+      repoId: a.repoId,
+      prNumber: 2,
+      headSha: 'c'.repeat(40),
+      baseSha: BASE,
+      status: 'queued',
+    });
+    const failing = vi.fn(async () => {
+      throw new Error('redis down');
+    });
+    await createAnalysisProcessor({ ...deps(), enqueueIndex: failing }).process(
+      { ...jobData(b), prNumber: 2, headSha: 'c'.repeat(40) },
+      { log },
+    );
+    expect(failing).toHaveBeenCalled();
+    expect((await Analysis.findById(b._id).lean()).status).toBe('completed');
   });
 });

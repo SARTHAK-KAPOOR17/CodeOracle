@@ -7,10 +7,12 @@ export function createQueues(redisUrl, logger) {
   const connection = new Redis(redisUrl, { maxRetriesPerRequest: null });
   connection.on('error', (err) => logger.error({ err: { message: err.message } }, 'redis error'));
   const analysis = new Queue(QUEUES.ANALYSIS, { connection });
+  const indexRepo = new Queue(QUEUES.INDEX_REPO, { connection });
   return {
     analysis,
+    indexRepo,
     async close() {
-      await analysis.close();
+      await Promise.allSettled([analysis.close(), indexRepo.close()]);
       await connection.quit().catch(() => {});
     },
   };

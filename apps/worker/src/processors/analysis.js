@@ -1,5 +1,5 @@
 import { UnrecoverableError } from 'bullmq';
-import { Analysis, Issue, SEVERITIES, mongoose } from '@faultline/shared/models';
+import { Analysis, Issue, Repo, SEVERITIES, mongoose } from '@faultline/shared/models';
 import { formatSummary, postReview, upsertSummary } from '../github/comments.js';
 
 const MAX_ERROR_LENGTH = 500;
@@ -55,9 +55,27 @@ function splitRepo(fullName) {
  *   3. create/update the summary comment                            [summaryCommentId]
  * Each checkpoint makes retries cheap and idempotent: no second LLM call, no duplicate review.
  */
-export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing }) {
+export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing, enqueueIndex }) {
+  /** First analysis of a repo without an index: queue indexing so later reviews get context. */
+  async function ensureIndexed(analysis, data, log) {
+    if (!enqueueIndex) return;
+    try {
+      const repoDoc = await Repo.findById(analysis.repoId).select({ indexedSha: 1 }).lean();
+      if (!repoDoc || repoDoc.indexedSha) return;
+      await enqueueIndex({
+        repoId: String(analysis.repoId),
+        installationId: data.installationId,
+        repoFullName: data.repoFullName,
+      });
+      log.info('repository not indexed yet; indexing queued');
+    } catch (err) {
+      log.warn({ err: { message: err.message } }, 'could not queue repository indexing');
+    }
+  }
+
   async function analyzeAndStore(analysis, data, octokit, log) {
     const { owner, repo } = splitRepo(data.repoFullName);
+    await ensureIndexed(analysis, data, log);
     let prBody = null;
     try {
       const { data: pr } = await octokit.request('GET /repos/{owner}/{repo}/pulls/{pull_number}', {
@@ -88,6 +106,7 @@ export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing })
         head_sha: data.headSha,
         pr_title: analysis.prTitle ?? null,
         pr_body: prBody,
+        repo_id: String(analysis.repoId),
       });
     } catch (err) {
       if (err.retryable === false) throw new UnrecoverableError(err.message);
