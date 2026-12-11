@@ -24,6 +24,9 @@ from app.tools import gitleaks
 
 log = structlog.get_logger()
 
+# Source bytes held in memory per indexing run (3,000 files x 200 KB would be ~600 MB).
+MAX_TOTAL_BYTES = 50 * 1024 * 1024
+
 # Returns {file: {line numbers that look like secrets}}. Must raise if it could not scan.
 SecretScan = Callable[[Path, list[str]], Awaitable[dict[str, set[int]]]]
 
@@ -104,12 +107,19 @@ async def index_repo(
             selected, skipped = select_files(root, paths, settings.index_max_files)
             truncated = skipped > 0 and len(selected) >= settings.index_max_files
             sources: dict[str, bytes] = {}
+            total_bytes = 0
             for path in selected:
-                data = (root / path).read_bytes()
+                full = root / path
+                if total_bytes + full.stat().st_size > MAX_TOTAL_BYTES:
+                    skipped += 1
+                    truncated = True
+                    continue
+                data = full.read_bytes()
                 if looks_minified(data):
                     skipped += 1
                     continue
                 sources[path] = data
+                total_bytes += len(data)
 
             # Fail closed: code is only sent to the embedding API after a successful scan.
             try:

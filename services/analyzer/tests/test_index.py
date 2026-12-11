@@ -112,6 +112,19 @@ def test_index_caps_chunks(checkout_dir: Path) -> None:
     assert res.truncated is True
 
 
+def test_index_caps_total_bytes_in_memory(
+    checkout_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(indexer, "MAX_TOTAL_BYTES", 1200)
+    res = asyncio.run(
+        index_repo(
+            _req(), Settings(), embedder=FakeEmbedder(), store=FakeStore(), scan=_scan_flags_config
+        )
+    )
+    assert res.truncated is True
+    assert res.files < 3
+
+
 def test_select_files_caps_count(checkout_dir: Path) -> None:
     selected, _ = select_files(checkout_dir, ["src/orders.js", "src/users.ts", "src/x.js"], 1)
     assert selected == ["src/orders.js"]
