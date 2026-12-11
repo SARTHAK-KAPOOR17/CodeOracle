@@ -1,0 +1,191 @@
+# Architecture — Faultline
+
+## 1. System overview
+```
+                 ┌──────────────────────── GitHub ────────────────────────┐
+                 │  OAuth   │  Webhooks (PR, installation)  │  REST API     │
+                 └────┬─────┴──────────────┬────────────────┴──────▲───────┘
+                      │                    │ HMAC-signed           │ comments, checks, PRs
+                      ▼                    ▼                       │
+ Cloudflare Pages ┌────────┐  REST   ┌──────────┐  enqueue  ┌──────────────┐
+  React (web) ───►│  api   │◄───────►│ MongoDB  │◄──────────│   worker     │
+                  │Express │         │  Atlas   │   save    │ Node+BullMQ  │
+                  └───┬────┘         └──────────┘           └──┬───────┬───┘
+                      │ enqueue           ▲ vectors            │HTTP   │ dockerode
+                      ▼                   │                    ▼       ▼
+                  ┌────────┐         ┌──────────┐        ┌──────────┐ ┌──────────────┐
+                  │ Redis  │◄────────│ analyzer │◄───────│          │ │  sandbox     │
+                  │(BullMQ)│         │ FastAPI  │        │          │ │  containers  │
+                  └────────┘         └────┬─────┘        └──────────┘ └──────────────┘
+                                          │ Gemini API (LLM + embeddings)
+     Prometheus ── scrapes /metrics of api, worker, analyzer, redis-exporter ──► Grafana
+```
+
+**Responsibility split**
+- **api (Express):** auth, webhooks, REST for web, enqueue jobs. Never does heavy work.
+- **worker (Node):** orchestration — gets GitHub installation tokens, calls analyzer, saves results, posts comments/checks/PRs, runs sandbox.
+- **analyzer (FastAPI):** compute + AI — clone, git history, static tools, chunking, embeddings, LLM, risk score, fix generation. Stateless except writing chunks to Mongo.
+
+## 2. Main flow: PR analysis
+1. GitHub → `POST /webhooks/github` (api). Verify HMAC → 401 if invalid.
+2. `pull_request.opened|synchronize|reopened` → upsert `Analysis` (status `queued`) keyed by `repoId+prNumber+headSha` → enqueue `analysis` job with `jobId` = same key (dedupe) → respond 202.
+3. Worker picks job → creates installation token → `POST analyzer /v1/analyze` with token, repo, base/head SHA.
+4. Analyzer:
+   a. Shallow-ish clone: `git clone --filter=blob:none` + fetch base/head.
+   b. Compute diff (changed files + hunks).
+   c. Run Gitleaks, ESLint, Semgrep on changed files (parallel, each with timeout).
+   d. If repo not indexed or index stale → index (F2.1) first.
+   e. Retrieve RAG context for changed functions.
+   f. LLM review → validated findings.
+   g. Compute risk score from git history + findings.
+   h. Return `AnalyzeResponse`.
+5. Worker saves issues + risk → posts PR review (inline comments) + upserts summary comment → creates Check Run → status `completed`.
+6. If high/critical issues exist → enqueue `autofix` job.
+
+## 3. Auto-fix flow
+1. Worker `autofix` job → `POST analyzer /v1/fix` with issue(s) + token → returns unified diff per issue.
+2. Worker sandbox:
+   - Create temp volume, clone repo at head SHA (container with network).
+   - `git apply --check` then `git apply`.
+   - `npm ci --ignore-scripts` (network ON, 120 s).
+   - `npm test` (network **OFF**, 512 MB, 1 CPU, 180 s, non-root user, read-only root FS except workdir).
+3. Exit code 0 → push branch via GitHub API (create blobs/tree/commit/ref) → open PR → save `Fix` (status `verified`). Otherwise `Fix` status `failed` with log tail.
+
+## 4. Data model (MongoDB, Mongoose)
+```js
+User         { githubId, login, avatarUrl, email, createdAt }
+Installation { installationId, accountLogin, accountType, userId, suspended, createdAt }
+Repo         { githubRepoId, fullName, installationId, defaultBranch, isPrivate,
+               indexedAt, indexedSha, active, createdAt }
+Analysis     { repoId, prNumber, prTitle, prAuthor, headSha, baseSha,
+               status: 'queued'|'running'|'completed'|'failed', error,
+               riskScore, riskBreakdown: { hotspot, churn, testGap, staticSeverity, size },
+               counts: { critical, high, medium, low },
+               summaryCommentId, checkRunId,
+               durationMs, llmTokens: { input, output }, costUsd,
+               startedAt, completedAt }       // unique index: repoId+prNumber+headSha
+Issue        { analysisId, repoId, source: 'gitleaks'|'eslint'|'semgrep'|'llm',
+               file, lineStart, lineEnd, severity, category, title,
+               explanation, suggestion, confidence, fingerprint }
+Fix          { analysisId, issueIds, patch, status: 'pending'|'verified'|'failed'|'merged'|'closed',
+               testLogTail, branch, prNumber, durationMs }
+CodeChunk    { repoId, sha, file, symbol, kind: 'function'|'class'|'method'|'module',
+               lineStart, lineEnd, content, embedding: [Number] }  // Atlas vector index
+```
+Atlas Vector Search index on `codechunks`: field `embedding`, `numDimensions` = embedding model dims, `similarity: cosine`, filter field `repoId`.
+
+## 5. Queue contracts (`packages/shared/queues.js`)
+| Queue | Job data | Options |
+|---|---|---|
+| `analysis` | `{ analysisId, installationId, repoFullName, prNumber, baseSha, headSha }` | `jobId=repoId:pr:headSha`, attempts 3, backoff exp 5s, concurrency 3 |
+| `index-repo` | `{ repoId, installationId, repoFullName, sha }` | `jobId=repoId:sha`, attempts 2, concurrency 1 |
+| `autofix` | `{ analysisId, issueIds, installationId, repoFullName, prNumber, headSha, headRef }` | attempts 1, concurrency 1 |
+Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` exposes them.
+
+## 6. REST API (api, prefix `/api`)
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/auth/github` | Redirect to GitHub OAuth |
+| GET | `/auth/github/callback` | Exchange code, upsert user, set cookie, redirect to web |
+| POST | `/auth/logout` | Clear cookie |
+| GET | `/me` | Current user |
+| GET | `/install/url` | GitHub App install URL |
+| GET | `/install/callback` | Post-install redirect, link installation to user |
+| GET | `/repos` | User's repos + last risk |
+| GET | `/repos/:id/analyses?page=` | PR analyses |
+| GET | `/analyses/:id` | Analysis + issues + fixes |
+| POST | `/analyses/:id/rerun` | Re-enqueue |
+| GET | `/stats/overview` | Totals, avg risk, fix success rate, cost |
+| GET | `/demo/*` | Read-only demo data (no auth) |
+| POST | `/webhooks/github` | Webhook receiver (raw body!) |
+| GET | `/health`, `/metrics` | Ops |
+
+## 7. Analyzer API (FastAPI, prefix `/v1`)
+```python
+POST /v1/analyze  AnalyzeRequest  { repo_full_name, token, base_sha, head_sha, pr_title, pr_body }
+                  AnalyzeResponse { findings: [Finding], risk: Risk, files_changed: int,
+                                    llm_tokens: {input, output}, duration_ms }
+POST /v1/index    { repo_id, repo_full_name, token, sha } -> { chunks: int, duration_ms }
+POST /v1/fix      { repo_full_name, token, head_sha, issues: [Finding] } -> { patches: [{issue_fingerprint, diff}] }
+GET  /health, /metrics
+```
+Internal auth: header `X-Internal-Token` shared secret; analyzer is not exposed publicly.
+
+### LLM finding schema (strict)
+```json
+{
+  "findings": [{
+    "file": "src/user.js", "line_start": 42, "line_end": 44,
+    "severity": "critical|high|medium|low",
+    "category": "bug|security|performance|error-handling|logic",
+    "title": "Possible null dereference",
+    "explanation": "user can be undefined when ...",
+    "suggestion": "Add a guard ...",
+    "confidence": 0.0
+  }]
+}
+```
+Rules: only report lines inside the diff; drop `confidence < 0.6`; dedupe by `fingerprint = sha1(file+line_start+category+title)`.
+
+## 8. Risk score (0–100)
+| Factor | Weight | Signal (normalized 0–1) |
+|---|---|---|
+| hotspot | 30 | max over changed files of bug-fix commit count, capped at 10 → /10 |
+| churn | 20 | avg 90-day churn of changed files, capped at 500 lines → /500 |
+| testGap | 20 | 1 if source changed and no test changed, 0.5 if partial, else 0 |
+| staticSeverity | 20 | min(1, (4·critical + 2·high + 1·medium) / 10) |
+| size | 10 | min(1, lines changed / 400) |
+`score = round(Σ weight·signal)`. Store breakdown so UI can explain the score.
+
+## 9. Observability
+| Metric | Type | Labels | Service |
+|---|---|---|---|
+| `faultline_webhooks_total` | counter | event, status | api |
+| `faultline_http_request_duration_seconds` | histogram | route, method, code | api |
+| `faultline_jobs_total` | counter | queue, status | worker |
+| `faultline_job_duration_seconds` | histogram | queue | worker |
+| `faultline_queue_depth` | gauge | queue, state | worker |
+| `faultline_stage_duration_seconds` | histogram | stage (clone, gitleaks, eslint, semgrep, rag, llm, risk) | analyzer |
+| `faultline_llm_tokens_total` | counter | direction, model | analyzer |
+| `faultline_llm_errors_total` | counter | reason | analyzer |
+| `faultline_fixes_total` | counter | result (verified, failed) | worker |
+| `faultline_risk_score` | histogram | — | worker |
+Alert rules in `infra/prometheus/alerts.yml`.
+
+## 10. Environment variables (`.env.example`)
+```
+# shared
+NODE_ENV=development
+MONGODB_URI=
+REDIS_URL=redis://redis:6379
+INTERNAL_TOKEN=change-me
+# api
+API_PORT=4000
+WEB_URL=http://localhost:5173
+API_URL=http://localhost:4000
+JWT_SECRET=
+COOKIE_DOMAIN=
+# github app
+GITHUB_APP_ID=
+GITHUB_APP_SLUG=
+GITHUB_APP_PRIVATE_KEY_BASE64=
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+GITHUB_WEBHOOK_SECRET=
+# analyzer
+ANALYZER_URL=http://analyzer:8000
+GEMINI_API_KEY=
+LLM_MODEL=           # a Gemini Flash model
+EMBEDDING_MODEL=     # a Gemini embedding model
+# sandbox
+SANDBOX_IMAGE=node:20-bookworm-slim
+SANDBOX_TIMEOUT_SEC=180
+```
+
+## 11. Deployment
+- **web** → Cloudflare Pages (build `apps/web`, env `VITE_API_URL`).
+- **backend** (api, worker, analyzer, redis, prometheus, grafana) → one VM (Oracle Cloud free tier / EC2) using `docker-compose.prod.yml`, images from GHCR.
+- **cloudflared** container exposes `api.<domain>` (api) and `grafana.<domain>`; analyzer and redis stay private.
+- Use one custom domain on Cloudflare (`app.<domain>` + `api.<domain>`) so auth cookies are same-site. Without a custom domain, set cookie `SameSite=None; Secure`.
+- GitHub App webhook URL → `https://api.<domain>/api/webhooks/github`. Local dev: `cloudflared tunnel --url http://localhost:4000` or smee.io.
+- Worker needs `/var/run/docker.sock` for the sandbox — documented risk in `docs/DECISIONS.md`.
