@@ -107,7 +107,9 @@ describe('landing', () => {
 });
 
 describe('overview', () => {
-  it('shows stat cards, the risk chart and recent analyses', async () => {
+  // The chart is lazy-loaded (see below): allow more than Vitest's 5 s per-test default so the
+  // 5 s wait for it can actually elapse on a busy machine.
+  it('shows stat cards, the risk chart and recent analyses', { timeout: 15_000 }, async () => {
     renderAt('/dashboard', me, { '/api/stats/overview': json(overview) });
     expect(await screen.findByText('octocat')).toBeTruthy();
     expect(await screen.findByText('PRs analyzed')).toBeTruthy();
