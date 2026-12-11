@@ -9,6 +9,7 @@ export function createQueues(redisUrl, logger) {
   const analysis = new Queue(QUEUES.ANALYSIS, { connection });
   const indexRepo = new Queue(QUEUES.INDEX_REPO, { connection });
   return {
+    connection, // shared with the rate limiter
     analysis,
     indexRepo,
     async close() {

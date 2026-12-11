@@ -15,12 +15,27 @@ x-hardening: &hardening
 services:
   redis:
     image: redis:7-alpine
-    # noeviction is required by BullMQ so queued jobs are never evicted.
-    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    # Runs as the image's redis user (uid 999), so the entrypoint needs no root capabilities.
+    user: '999:1000'
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env (openssl rand -hex 32)}
+    # Password auth even on the private network (defense in depth). noeviction is required by
+    # BullMQ so queued jobs are never evicted. The password is read from the env at start-up.
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory-policy noeviction
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ['CMD', 'redis-cli', 'ping']
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -41,7 +56,7 @@ services:
       dockerfile: apps/api/Dockerfile
     env_file: .env
     environment:
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
     ports:
       - '127.0.0.1:4000:4000'
     depends_on:
@@ -55,7 +70,7 @@ services:
       dockerfile: apps/worker/Dockerfile
     env_file: .env
     environment:
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       ANALYZER_URL: http://analyzer:8000
     depends_on:
       redis:

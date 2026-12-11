@@ -112,6 +112,8 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 | POST | `/webhooks/github` | Webhook receiver (raw body!) |
 | GET | `/health`, `/metrics` | Ops |
 
+Rate limits (Redis, D13): 1,500 req/15 min per IP on `/api` (not webhooks or `/health`), 30/15 min per IP on `/auth/github*`, 30 re-runs/hour per user. Over the limit → `429` with `Retry-After`; `RateLimit-Limit`/`RateLimit-Remaining` headers on every limited response.
+
 ## 7. Analyzer API (FastAPI, prefix `/v1`)
 ```python
 POST /v1/analyze  AnalyzeRequest  { repo_full_name, token, base_sha, head_sha, pr_title, pr_body,
@@ -213,6 +215,7 @@ Alert rules in `infra/prometheus/alerts.yml`.
 NODE_ENV=development
 MONGODB_URI=
 REDIS_URL=redis://redis:6379
+REDIS_PASSWORD=          # requirepass; compose sets REDIS_URL=redis://:<password>@redis:6379
 INTERNAL_TOKEN=          # >= 32 chars, openssl rand -hex 32 (weak values are rejected)
 # api
 API_PORT=4000
