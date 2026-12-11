@@ -283,7 +283,7 @@ Then manually: record a 2-min demo video (open PR → comments → risk check �
 |---|---|---|
 | 0 | ⬜ | Manual setup (Atlas, Gemini key, GitHub App, playground repo) — owner action |
 | 1 | 🟡 | Monorepo, service skeletons, compose, GitHub OAuth merged (PRs #6, #7, #8). Pending: manual login test with real GitHub App + Atlas credentials. |
-| 2 | ⬜ | |
+| 2 | 🟡 | App client, install flow, repos REST (#13); HMAC webhooks + idempotent analysis queue, placeholder worker, dashboard repos/analyses pages (feat/webhooks-queue). Pending: end-to-end test with real GitHub App + tunnel. |
 | 3 | ⬜ | |
 | 4 | ⬜ | |
 | 5 | ⬜ | |
