@@ -4,8 +4,14 @@ import { Analysis, Issue, Repo } from '@faultline/shared/models';
 import { clearTestMongo, startTestMongo, stopTestMongo } from '@faultline/shared/testing/mongo';
 import { AnalyzerError } from '../src/analyzerClient.js';
 import { createLogger } from '../src/logger.js';
-import { countBySeverity, createAnalysisProcessor } from '../src/processors/analysis.js';
+import { SUMMARY_MARKER } from '../src/github/comments.js';
+import {
+  countBySeverity,
+  createAnalysisProcessor,
+  estimateCost,
+} from '../src/processors/analysis.js';
 import { isFinalFailure } from '../src/workers.js';
+import { fakeOctokit } from './fakeOctokit.js';
 
 const log = createLogger({ level: 'silent' });
 const SHA = 'e'.repeat(40);
@@ -53,29 +59,35 @@ const analyzerResult = (findings) => ({
   dropped: 0,
 });
 
-function deps({ analyze, createInstallationToken } = {}) {
+function deps({ analyze, createInstallationToken, octokit, getInstallationOctokit } = {}) {
+  const gh = octokit ?? fakeOctokit();
   return {
+    octokit: gh,
+    appId: 123,
+    pricing: { inputPerMTok: 0.3, outputPerMTok: 2.5 },
     githubApp: {
       createInstallationToken: createInstallationToken ?? vi.fn(async () => ({ token: TOKEN })),
+      getInstallationOctokit: getInstallationOctokit ?? vi.fn(async () => gh),
     },
     analyzer: {
       analyze:
         analyze ??
-        vi.fn(async () =>
-          analyzerResult([
+        vi.fn(async () => ({
+          ...analyzerResult([
             finding(),
             finding({
-              source: 'eslint',
-              rule_id: 'no-undef',
+              source: 'llm',
+              rule_id: null,
               line_start: 12,
               line_end: 12,
               severity: 'high',
-              category: 'bug',
-              title: "'c' is not defined.",
+              category: 'logic',
+              title: 'Balance check is inverted',
               fingerprint: 'b'.repeat(40),
             }),
           ]),
-        ),
+          llm_tokens: { input: 1_000_000, output: 100_000 },
+        })),
     },
   };
 }
@@ -90,7 +102,7 @@ const jobData = (a) => ({
 });
 
 describe('analysis processor', () => {
-  it('calls the analyzer with an installation token and stores issues + counts', async () => {
+  it('analyzes, stores issues + counts + cost, posts a review and a summary', async () => {
     const a = await makeAnalysis();
     const d = deps();
     await createAnalysisProcessor(d).process(jobData(a), { log });
@@ -102,27 +114,73 @@ describe('analysis processor', () => {
       base_sha: BASE,
       head_sha: SHA,
       pr_title: 'Add payments',
+      pr_body: 'Adds payments. @someone please review',
     });
 
     const done = await Analysis.findById(a._id).lean();
     expect(done.status).toBe('completed');
     expect(done.counts).toEqual({ critical: 1, high: 1, medium: 0, low: 0 });
+    expect(done.llmTokens).toEqual({ input: 1_000_000, output: 100_000 });
+    expect(done.costUsd).toBeCloseTo(0.55);
+    expect(done.reviewId).toBe(77);
+    expect(done.summaryCommentId).toBe(1000);
     expect(done.durationMs).toBeGreaterThanOrEqual(0);
 
     const issues = await Issue.find({ analysisId: a._id }).sort({ lineStart: 1 }).lean();
-    expect(issues.map((i) => [i.source, i.file, i.lineStart, i.severity])).toEqual([
-      ['gitleaks', 'src/user.js', 4, 'critical'],
-      ['eslint', 'src/user.js', 12, 'high'],
+    expect(issues.map((i) => [i.source, i.lineStart, i.severity, i.postedInline])).toEqual([
+      ['gitleaks', 4, 'critical', true],
+      ['llm', 12, 'high', true],
     ]);
     expect(String(issues[0].repoId)).toBe(String(a.repoId));
+
+    expect(d.octokit.state.reviews[0].comments).toHaveLength(2);
+    expect(d.octokit.state.comments).toHaveLength(1);
+    expect(d.octokit.state.comments[0].body).toContain(SUMMARY_MARKER);
+    expect(d.octokit.state.comments[0].body).toContain('💬');
   });
 
-  it('replaces issues on retry instead of duplicating them', async () => {
+  it('updates the same summary comment on a new push instead of adding one', async () => {
+    const d = deps();
+    const first = await makeAnalysis();
+    await createAnalysisProcessor(d).process(jobData(first), { log });
+
+    const head2 = 'c'.repeat(40);
+    const second = await Analysis.create({
+      repoId: first.repoId,
+      prNumber: 1,
+      headSha: head2,
+      baseSha: BASE,
+    });
+    await createAnalysisProcessor(d).process({ ...jobData(second), headSha: head2 }, { log });
+
+    expect(d.octokit.state.comments).toHaveLength(1);
+    expect(d.octokit.state.comments[0].body).toContain('Updated for commit ccccccc');
+    expect((await Analysis.findById(second._id).lean()).summaryCommentId).toBe(1000);
+  });
+
+  it('resumes after a crash without re-running the analyzer or re-posting the review', async () => {
     const a = await makeAnalysis();
-    const { process } = createAnalysisProcessor(deps());
+    const d = deps();
+    const { process } = createAnalysisProcessor(d);
     await process(jobData(a), { log });
     await Analysis.updateOne({ _id: a._id }, { status: 'running' }); // simulate a retry
     await process(jobData(a), { log });
+
+    expect(d.analyzer.analyze).toHaveBeenCalledTimes(1);
+    expect(d.octokit.state.reviews).toHaveLength(1);
+    expect(d.octokit.state.comments).toHaveLength(1);
+    expect(await Issue.countDocuments({ analysisId: a._id })).toBe(2);
+  });
+
+  it('keeps results and completes when comments are forbidden (403)', async () => {
+    const a = await makeAnalysis();
+    const octokit = fakeOctokit({
+      failReview: Object.assign(new Error('Resource not accessible'), { status: 403 }),
+    });
+    await createAnalysisProcessor(deps({ octokit })).process(jobData(a), { log });
+    const done = await Analysis.findById(a._id).lean();
+    expect(done.status).toBe('completed');
+    expect(done.error).toMatch(/could not post PR comments \(403\)/);
     expect(await Issue.countDocuments({ analysisId: a._id })).toBe(2);
   });
 
@@ -176,6 +234,14 @@ describe('analysis processor', () => {
     const failed = await Analysis.findById(a._id).lean();
     expect(failed.status).toBe('failed');
     expect(failed.error).toHaveLength(500);
+  });
+});
+
+describe('estimateCost', () => {
+  it('uses per-1M-token prices and is undefined without them', () => {
+    const prices = { inputPerMTok: 0.3, outputPerMTok: 2.5 };
+    expect(estimateCost({ input: 2_000_000, output: 1_000_000 }, prices)).toBe(3.1);
+    expect(estimateCost({ input: 10, output: 10 }, {})).toBeUndefined();
   });
 });
 

@@ -285,7 +285,7 @@ Then manually: record a 2-min demo video (open PR → comments → risk check �
 | 1 | 🟡 | Monorepo, service skeletons, compose, GitHub OAuth merged (PRs #6, #7, #8). Pending: manual login test with real GitHub App + Atlas credentials. |
 | 2 | 🟡 | App client, install flow, repos REST (#13); HMAC webhooks + idempotent analysis queue, placeholder worker, dashboard repos/analyses pages (feat/webhooks-queue). Pending: end-to-end test with real GitHub App + tunnel. |
 | 3 | 🟡 | Analyzer /v1/analyze (clone, diff, gitleaks + ESLint + Semgrep on changed lines), worker saves Issues + counts (feat/analyzer-static, stacked on Day 2). Pending: docker build + PR with hardcoded key end-to-end. |
-| 4 | ⬜ | |
+| 4 | 🟡 | Gemini review (JSON schema, retries, token budget, secret redaction) + inline review (max 15) + single updated summary comment (feat/llm-review, stacked on Day 3). Pending: real Gemini key + PR end-to-end. |
 | 5 | ⬜ | |
 | 6 | ⬜ | |
 | 7 | ⬜ | |
