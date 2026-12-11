@@ -45,3 +45,10 @@ Each entry: decision, why, trade-off. Interviewers will ask about these — keep
 ### D11. Static tools use bundled configs, never the repository's
 - **Why:** ESLint 9 configs are JavaScript (`eslint.config.js`), so loading a PR's config would execute attacker-controlled code inside the analyzer, which holds `INTERNAL_TOKEN`, the Gemini key and the Mongo URI. A PR could also add a `.gitleaks.toml` that allowlists its own secrets. The analyzer therefore always passes its own pinned configs (ESLint recommended rules, gitleaks defaults, semgrep `p/javascript` + `p/secrets`), runs tools with a minimal environment, and only on changed files.
 - **Trade-off:** repo-specific lint rules, plugins and TypeScript parsing are not applied, so some findings differ from what the team sees locally. **Upgrade path:** run repository configs inside the Day 8 sandbox (no network, no secrets).
+
+### D12. RAG: pymongo's async client, fail-closed secret scan, index jobs per repo
+- **pymongo `AsyncMongoClient` instead of Motor.** The plan named Motor, but MongoDB deprecated it in favour of pymongo's built-in async API (same vendor, same driver, no extra package). Only the analyzer talks to `codechunks`.
+- **Secrets are redacted before chunking, and a failed scan aborts indexing.** Indexing sends a whole repository to the embedding API and stores it in our database, so a missed secret would be copied twice. Gitleaks (bundled config, D11) runs on every indexed file; if it cannot run, nothing is indexed.
+- **Index jobs without a sha resolve the default branch in the worker**, so the API's webhook handlers stay fast (no GitHub calls) and one `repoId-latest` job per repo can be pending at a time.
+- **No context on a repo's very first analysis.** Indexing is queued instead of blocking the review; the first PR is reviewed on the diff alone (as on Day 4).
+

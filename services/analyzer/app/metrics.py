@@ -14,3 +14,14 @@ STAGE_TOTAL = Counter(
 
 LLM_TOKENS = Counter("faultline_llm_tokens_total", "LLM tokens used", ["direction", "model"])
 LLM_ERRORS = Counter("faultline_llm_errors_total", "LLM call failures", ["reason"])
+
+EMBEDDINGS = Counter("faultline_embeddings_total", "Texts embedded", ["task"])
+EMBEDDING_ERRORS = Counter(
+    "faultline_embedding_errors_total", "Embedding call failures", ["reason"]
+)
+RAG_CONTEXT_ITEMS = Histogram(
+    "faultline_rag_context_items",
+    "Related-code chunks added to a review prompt",
+    buckets=(0, 1, 2, 4, 8, 16, 32, 64),
+)
+INDEXED_CHUNKS = Counter("faultline_indexed_chunks_total", "Code chunks written to the index")

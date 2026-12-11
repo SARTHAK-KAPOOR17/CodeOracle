@@ -34,8 +34,8 @@
    a. Shallow-ish clone: `git clone --filter=blob:none` + fetch base/head.
    b. Compute diff (changed files + hunks).
    c. Run Gitleaks, ESLint, Semgrep on changed files (parallel, each with timeout).
-   d. If repo not indexed or index stale → index (F2.1) first.
-   e. Retrieve RAG context for changed functions.
+   d. (Indexing is a separate `index-repo` job; see "RAG (Day 6)".)
+   e. Retrieve related code for the changed functions from the index (if any).
    f. LLM review → validated findings.
    g. Compute risk score from git history + findings.
    h. Return `AnalyzeResponse`.
@@ -57,7 +57,7 @@ User         { githubId, login, avatarUrl, email, createdAt }
 Installation { installationId, accountId, accountLogin, accountType, installerGithubId,
                userId, suspended, createdAt }   // userId set only after ownership is verified
 Repo         { githubRepoId, fullName, installationId, defaultBranch, isPrivate,
-               indexedAt, indexedSha, active, createdAt }
+               indexedAt, indexedSha, indexedChunks, active, createdAt }
 Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, headRef,
                status: 'queued'|'running'|'completed'|'failed', error,
                riskScore, riskBreakdown: { hotspot, churn, testGap, staticSeverity, size },
@@ -75,8 +75,9 @@ Issue        { analysisId, repoId, source: 'gitleaks'|'eslint'|'semgrep'|'llm', 
                // unique index: analysisId+fingerprint (retries replace an analysis's issues)
 Fix          { analysisId, issueIds, patch, status: 'pending'|'verified'|'failed'|'merged'|'closed',
                testLogTail, branch, prNumber, durationMs }
-CodeChunk    { repoId, sha, file, symbol, kind: 'function'|'class'|'method'|'module',
-               lineStart, lineEnd, content, embedding: [Number] }  // Atlas vector index
+CodeChunk    { repoId (ObjectId), sha, file, symbol, kind: 'function'|'class'|'method'|'module',
+               lineStart, lineEnd, content, embedding: [Number] }  // collection `codechunks`,
+               // written by the analyzer only; index {repoId, sha} + Atlas vector index
 ```
 Models live in `packages/shared/src/models` and are shared by api and worker.
 
@@ -88,7 +89,7 @@ Atlas Vector Search index on `codechunks`: field `embedding`, `numDimensions` = 
 | Queue | Job data | Options |
 |---|---|---|
 | `analysis` | `{ analysisId, installationId, repoFullName, prNumber, baseSha, headSha }` | `jobId=repoId-pr-headSha`, attempts 3, backoff exp 5s, concurrency 3 |
-| `index-repo` | `{ repoId, installationId, repoFullName, sha }` | `jobId=repoId-sha`, attempts 2, concurrency 1 |
+| `index-repo` | `{ repoId, installationId, repoFullName, sha? }` (no `sha` = default branch head) | `jobId=repoId-sha`, or `repoId-latest` (removed when done, so one pending per repo); attempts 2, concurrency 1 |
 | `autofix` | `{ analysisId, issueIds, installationId, repoFullName, prNumber, headSha, headRef }` | attempts 1, concurrency 1 |
 Job ids use `-` separators because BullMQ rejects `:` in custom ids. Job data is validated with the zod schemas in `packages/shared`.
 Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` exposes them.
@@ -113,18 +114,23 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 
 ## 7. Analyzer API (FastAPI, prefix `/v1`)
 ```python
-POST /v1/analyze  AnalyzeRequest  { repo_full_name, token, base_sha, head_sha, pr_title, pr_body }
+POST /v1/analyze  AnalyzeRequest  { repo_full_name, token, base_sha, head_sha, pr_title, pr_body,
+                                    repo_id? }   // repo_id enables related-code retrieval
                   AnalyzeResponse { findings: [Finding], risk: Risk | null, files_changed: int,
                                     llm_tokens: {input, output}, duration_ms,
                                     tools: [{ name: gitleaks|eslint|semgrep|llm,
-                                              status: ok|failed|timeout|skipped,
+                                              status: ok|failed|timeout|skipped,  // + rag
                                               duration_ms, findings, error }] }
                   Errors: 401 bad internal token, 422 invalid request (input never echoed),
                           502 clone/fetch failed (worker retries). A failing tool does not
                           fail the request; it is reported in `tools`.
 Finding           { source, rule_id, file, line_start, line_end, severity, category, title,
                     explanation, suggestion, confidence, fingerprint }
-POST /v1/index    { repo_id, repo_full_name, token, sha } -> { chunks: int, duration_ms }
+POST /v1/index    { repo_id, repo_full_name, token, sha }
+                  -> { status: indexed|skipped, chunks, files, skipped_files, truncated,
+                       duration_ms, reason }   // skipped = RAG not configured
+                  Errors: 422 (input never echoed), 502 clone failed, 503 secret scan or
+                          embedding failed (worker retries).
 POST /v1/fix      { repo_full_name, token, head_sha, issues: [Finding] } -> { patches: [{issue_fingerprint, diff}] }
 GET  /health, /metrics
 ```
@@ -143,6 +149,16 @@ Internal auth: header `X-Internal-Token` shared secret; analyzer is not exposed 
 - Budget: diff is split per file into batches of `LLM_BATCH_TOKENS`, at most `MAX_DIFF_TOKENS` per PR (flagged / bigger files first; the rest are reported as not reviewed). Up to 3 batches run concurrently.
 - Gemini JSON mode with a response schema, 60 s timeout, 3 retries with exponential backoff + jitter on 429/5xx/timeouts. A failed batch is reported, not fatal.
 - Output validated item by item with Pydantic; dropped if invalid, `confidence < 0.6`, file not in the diff, or not on an added line; dropped if it repeats a static finding (same fingerprint, or same file + category on overlapping lines).
+
+### RAG (Day 6)
+- **Triggers** (`index-repo` job): `installation.created` and `installation_repositories.added` for repos without an index, and the first analysis of a repo whose `indexedSha` is unset (that analysis runs without context; later ones get it). The worker resolves the default branch head, skips if `indexedSha` already equals it, calls `/v1/index`, then sets `indexedSha`, `indexedAt`, `indexedChunks`. Re-indexing on pushes to the default branch is not done yet (incremental re-indexing is out of scope in the PRD).
+- **Indexing:** shallow (`--depth=1`) checkout of the commit → tracked `.js .jsx .mjs .cjs .ts .tsx .mts .cts` files, skipping `node_modules`/`vendor`/`dist`/`build`, `*.min.*`, `*.d.ts`, files > 200 KB, symlinks and minified-looking files; at most `INDEX_MAX_FILES` files and `INDEX_MAX_CHUNKS` chunks.
+- **Secrets:** Gitleaks scans every selected file and flagged lines are replaced by `// [redacted: possible secret]` **before** chunking, so secrets reach neither Gemini nor Mongo. If the scan fails, nothing is indexed (fail closed, 503).
+- **Chunks** (tree-sitter, JS/TS/TSX grammars): top-level functions (incl. `const f = () => {}`), classes (method bodies elided to `{ ... }`), methods (`Class.method`), plus one module chunk with the remaining top-level code (imports, constants, types). Leading doc comments are included. Chunks over ~1,500 tokens are split into line-aligned parts.
+- **Embeddings:** `EMBEDDING_MODEL` with `output_dimensionality = EMBEDDING_DIMENSIONS`, batches of 100, 3 retries with backoff on 429/5xx/timeouts; `RETRIEVAL_DOCUMENT` for chunks, `RETRIEVAL_QUERY` for lookups.
+- **Store:** the new snapshot is inserted first, then older snapshots of the repo are deleted (search never sees an empty index; a failed write removes only the partial new snapshot).
+- **Vector index:** `docs/atlas-vector-index.json`, index name `codechunk_embedding` on `codechunks`.
+- **Retrieval** (during `/v1/analyze`, only when the LLM review runs and `repo_id` is sent): changed functions = head-version chunks overlapping added lines (max 20). For each: (a) `$vectorSearch` top 8 filtered by `repoId`, (b) callers = chunks containing the symbol name as a whole identifier (max 5; generic names like `get`/`render` skipped). The index's own copy of the changed function is excluded. Callers rank first, then similar code by score; deduped and trimmed to `CONTEXT_TOKEN_BUDGET` per LLM request, under "Related code" in the prompt (context only; findings must still be on `+` lines and name the affected caller). Retrieval errors are reported in `tools[rag]`, never fail the analysis.
 
 ### PR feedback (worker, Day 4)
 1. One review (`event: COMMENT`) on `headSha` with up to 15 inline comments, most severe first. Lines are checked against GitHub's own PR patch first; if GitHub still answers 422 the issues are listed in the summary instead.
@@ -225,7 +241,12 @@ MAX_DIFF_TOKENS=60000        # total per PR
 LLM_BATCH_TOKENS=20000       # per Gemini request
 LLM_INPUT_USD_PER_MTOK=      # optional, for costUsd
 LLM_OUTPUT_USD_PER_MTOK=
-EMBEDDING_MODEL=     # a Gemini embedding model
+EMBEDDING_MODEL=     # a Gemini embedding model; RAG needs it + GEMINI_API_KEY + MONGODB_URI
+EMBEDDING_DIMENSIONS=768     # = numDimensions of the Atlas vector index
+CONTEXT_TOKEN_BUDGET=6000    # related code per LLM request
+INDEX_MAX_FILES=3000
+INDEX_MAX_CHUNKS=10000
+ANALYZER_INDEX_TIMEOUT_MS=900000   # worker -> analyzer /v1/index
 # sandbox
 SANDBOX_IMAGE=node:20-bookworm-slim
 SANDBOX_TIMEOUT_SEC=180

@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 
 Sha = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
+ObjectIdStr = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{24}$")]
 RepoFullName = Annotated[
     str, StringConstraints(pattern=r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", max_length=140)
 ]
@@ -42,6 +43,8 @@ class AnalyzeRequest(BaseModel):
     head_sha: Sha
     pr_title: str | None = Field(default=None, max_length=1024)
     pr_body: str | None = Field(default=None, max_length=65_536)
+    # Faultline repo id: enables related-code retrieval from the index (Day 6). Optional.
+    repo_id: ObjectIdStr | None = None
 
 
 class LlmTokens(BaseModel):
@@ -52,11 +55,30 @@ class LlmTokens(BaseModel):
 class ToolRun(BaseModel):
     """Outcome of one tool or the LLM review. A failed one does not fail the whole analysis."""
 
-    name: Literal["gitleaks", "eslint", "semgrep", "llm"]
+    name: Literal["gitleaks", "eslint", "semgrep", "rag", "llm"]
     status: Literal["ok", "failed", "timeout", "skipped"]
     duration_ms: int
     findings: int = 0
     error: str | None = None
+
+
+class IndexRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    repo_id: ObjectIdStr
+    repo_full_name: RepoFullName
+    token: SecretStr = Field(min_length=1, max_length=255)
+    sha: Sha
+
+
+class IndexResponse(BaseModel):
+    status: Literal["indexed", "skipped"]
+    chunks: int = 0
+    files: int = 0
+    skipped_files: int = 0
+    truncated: bool = False  # hit INDEX_MAX_FILES / INDEX_MAX_CHUNKS
+    duration_ms: int
+    reason: str | None = None
 
 
 class AnalyzeResponse(BaseModel):

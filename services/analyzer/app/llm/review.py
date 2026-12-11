@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Template
@@ -163,8 +164,16 @@ def plan_batches(
     return batches, skipped
 
 
+# Given the file paths of a batch, returns rendered related code for the prompt (Day 6 RAG).
+RelatedFn = Callable[[list[str]], str]
+
+
 def build_prompt(
-    batch: Batch, static: list[Finding], pr_title: str | None, pr_body: str | None
+    batch: Batch,
+    static: list[Finding],
+    pr_title: str | None,
+    pr_body: str | None,
+    related: RelatedFn | None = None,
 ) -> str:
     paths = {f.path for f in batch.files}
     body = (pr_body or "").strip()[:MAX_PR_BODY_CHARS] or "(none)"
@@ -173,6 +182,7 @@ def build_prompt(
         pr_body=body,
         static_findings=format_static([f for f in static if f.file in paths]),
         diff="\n\n".join(batch.rendered),
+        related_code=related([f.path for f in batch.files]) if related else "(none)",
     )
 
 
@@ -273,6 +283,7 @@ async def review(
     pr_body: str | None,
     max_total_tokens: int,
     batch_tokens: int,
+    related: RelatedFn | None = None,
 ) -> ReviewResult:
     """Review the diff in batches. A failed batch is counted in the result, never raised."""
     batches, skipped = plan_batches(
@@ -287,7 +298,7 @@ async def review(
 
     async def run(batch: Batch) -> None:
         async with semaphore:
-            prompt = build_prompt(batch, static, pr_title, pr_body)
+            prompt = build_prompt(batch, static, pr_title, pr_body, related)
             try:
                 out = await client.generate_json(system=system, prompt=prompt, schema=LlmReviewOut)
             except LlmError as err:
