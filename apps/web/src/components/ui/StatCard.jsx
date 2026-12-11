@@ -1,0 +1,19 @@
+import { Skeleton } from './Skeleton.jsx';
+
+export default function StatCard({ icon: Icon, label, value, hint, loading, children }) {
+  return (
+    <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4">
+      <div className="flex items-center justify-between gap-2 text-sm text-zinc-400">
+        <span>{label}</span>
+        {Icon && <Icon className="h-4 w-4 text-zinc-500" aria-hidden="true" />}
+      </div>
+      {loading ? (
+        <Skeleton className="mt-3 h-8 w-20" />
+      ) : (
+        <p className="mt-2 text-2xl font-semibold tabular-nums text-zinc-100">{value}</p>
+      )}
+      {hint && !loading && <p className="mt-1 text-xs text-zinc-500">{hint}</p>}
+      {children}
+    </div>
+  );
+}
