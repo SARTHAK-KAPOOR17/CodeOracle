@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Analysis, Repo, mongoose } from '@faultline/shared/models';
+import { Analysis, Installation, Issue, Repo, mongoose } from '@faultline/shared/models';
 import { HttpError } from '../lib/errors.js';
+import { enqueueAnalysis } from '../lib/queues.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { installationIdsForUser } from '../services/installations.js';
 
@@ -45,11 +46,38 @@ export function toAnalysis(a) {
     riskBreakdown: a.riskBreakdown ?? null,
     counts: a.counts ?? null,
     durationMs: a.durationMs ?? null,
+    issuesCount: a.counts
+      ? (a.counts.critical ?? 0) +
+        (a.counts.high ?? 0) +
+        (a.counts.medium ?? 0) +
+        (a.counts.low ?? 0)
+      : null,
+    tools: (a.tools ?? []).map((t) => ({ name: t.name, status: t.status, error: t.error ?? null })),
     llmTokens: a.llmTokens ?? null,
     costUsd: a.costUsd ?? null,
     startedAt: a.startedAt ?? null,
     completedAt: a.completedAt ?? null,
     createdAt: a.createdAt,
+  };
+}
+
+const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
+export function toIssue(i) {
+  return {
+    id: String(i._id),
+    source: i.source,
+    ruleId: i.ruleId ?? null,
+    file: i.file,
+    lineStart: i.lineStart,
+    lineEnd: i.lineEnd,
+    severity: i.severity,
+    category: i.category,
+    title: i.title,
+    explanation: i.explanation ?? '',
+    suggestion: i.suggestion ?? null,
+    confidence: i.confidence ?? null,
+    fingerprint: i.fingerprint,
   };
 }
 
@@ -61,7 +89,7 @@ async function findOwnedRepo(userId, repoId) {
   return repo;
 }
 
-export function reposRouter({ config }) {
+export function reposRouter({ config, queues }) {
   const router = Router();
   router.use(['/repos', '/analyses'], requireAuth(config));
 
@@ -116,8 +144,85 @@ export function reposRouter({ config }) {
     const repo = await findOwnedRepo(req.userId, analysis.repoId).catch(() => {
       throw new HttpError(404, 'Analysis not found');
     });
-    // issues (Day 3) and fixes (Day 8) are added when those models exist
-    res.json({ analysis: toAnalysis(analysis), repo: toRepo(repo), issues: [], fixes: [] });
+    const issues = await Issue.find({ analysisId: analysis._id }).limit(1000).lean();
+    issues.sort(
+      (a, b) =>
+        SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+        a.file.localeCompare(b.file) ||
+        a.lineStart - b.lineStart,
+    );
+    // fixes are added on Day 8 when the Fix model exists
+    res.json({
+      analysis: toAnalysis(analysis),
+      repo: toRepo(repo),
+      issues: issues.map(toIssue),
+      fixes: [],
+    });
+  });
+
+  // Re-run a finished analysis. Requires a JSON body: cross-site pages cannot send one without a
+  // CORS preflight, which only WEB_URL passes (CSRF guard even with SameSite=None cookies).
+  router.post('/analyses/:id/rerun', async (req, res) => {
+    if (!req.is('application/json')) throw new HttpError(415, 'Expected application/json');
+    const id = objectId.parse(req.params.id);
+    const analysis = await Analysis.findById(id).lean();
+    if (!analysis) throw new HttpError(404, 'Analysis not found');
+    const repo = await findOwnedRepo(req.userId, analysis.repoId).catch(() => {
+      throw new HttpError(404, 'Analysis not found');
+    });
+    const installation = await Installation.findOne({ installationId: repo.installationId }).lean();
+    if (!repo.active || installation?.suspended) {
+      throw new HttpError(409, 'Repository is not active');
+    }
+    if (!queues?.analysis) throw new HttpError(503, 'Queue is not available');
+
+    // Atomic: only a finished analysis can be re-queued, so double clicks enqueue once.
+    // Clearing analyzedAt re-runs the analyzer; the review checkpoint is kept on purpose, because a
+    // re-run is on the same head SHA and a second inline review would duplicate comments (rule 5).
+    // The summary comment (summaryCommentId) is updated in place.
+    const queued = await Analysis.findOneAndUpdate(
+      { _id: id, status: { $in: ['completed', 'failed'] } },
+      {
+        $set: { status: 'queued' },
+        $unset: {
+          error: 1,
+          startedAt: 1,
+          completedAt: 1,
+          durationMs: 1,
+          analyzedAt: 1,
+        },
+        $inc: { rerunCount: 1 },
+      },
+      { new: true },
+    ).lean();
+    if (!queued) throw new HttpError(409, 'Analysis is already queued or running');
+
+    try {
+      await enqueueAnalysis(
+        queues.analysis,
+        {
+          repoId: String(repo._id),
+          analysisId: String(queued._id),
+          installationId: repo.installationId,
+          repoFullName: repo.fullName,
+          prNumber: queued.prNumber,
+          baseSha: queued.baseSha,
+          headSha: queued.headSha,
+        },
+        { attempt: queued.rerunCount },
+      );
+    } catch (err) {
+      await Analysis.updateOne(
+        { _id: id },
+        { $set: { status: 'failed', error: 'Could not enqueue the re-run' } },
+      );
+      throw err;
+    }
+    req.log.info(
+      { analysisId: String(id), repo: repo.fullName, prNumber: queued.prNumber },
+      'analysis re-run enqueued',
+    );
+    res.status(202).json({ analysis: toAnalysis(queued) });
   });
 
   return router;

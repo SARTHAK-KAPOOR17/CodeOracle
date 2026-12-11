@@ -1,0 +1,52 @@
+[
+  {
+    "filePath": "/work/repo/src/new.js",
+    "messages": [
+      {
+        "ruleId": "no-undef",
+        "severity": 2,
+        "message": "'c' is not defined.",
+        "line": 2,
+        "column": 14,
+        "endLine": 2,
+        "endColumn": 15
+      }
+    ],
+    "errorCount": 1,
+    "warningCount": 0
+  },
+  {
+    "filePath": "/work/repo/src/user.js",
+    "messages": [
+      {
+        "ruleId": "no-unused-vars",
+        "severity": 2,
+        "message": "'unused' is assigned a value but never used.",
+        "line": 5,
+        "column": 7,
+        "endLine": 5,
+        "endColumn": 13
+      },
+      {
+        "ruleId": "no-empty",
+        "severity": 1,
+        "message": "Empty block statement.",
+        "line": 30,
+        "column": 1
+      }
+    ]
+  },
+  {
+    "filePath": "/work/repo/src/broken.js",
+    "messages": [
+      {
+        "ruleId": null,
+        "fatal": true,
+        "severity": 2,
+        "message": "Parsing error: Unexpected token }",
+        "line": 3,
+        "column": 1
+      }
+    ]
+  }
+]

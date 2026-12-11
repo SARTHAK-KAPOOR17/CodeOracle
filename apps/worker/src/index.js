@@ -1,6 +1,8 @@
 import { Redis } from 'ioredis';
 import { QUEUES } from '@faultline/shared';
+import { createGitHubApp } from '@faultline/shared/github';
 import { mongoose } from '@faultline/shared/models';
+import { createAnalyzerClient } from './analyzerClient.js';
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { createAnalysisProcessor } from './processors/analysis.js';
@@ -9,8 +11,13 @@ import { startWorkers } from './workers.js';
 const bootLogger = createLogger();
 
 let config;
+let githubApp;
 try {
   config = loadConfig();
+  githubApp = createGitHubApp({
+    appId: config.GITHUB_APP_ID,
+    privateKeyBase64: config.GITHUB_APP_PRIVATE_KEY_BASE64,
+  });
 } catch (err) {
   bootLogger.fatal(err.message);
   process.exit(1);
@@ -31,7 +38,19 @@ try {
 
 // index-repo (Day 6) and autofix (Day 8) are registered on their days.
 const processors = {
-  [QUEUES.ANALYSIS]: createAnalysisProcessor({ simulatedMs: config.PLACEHOLDER_ANALYSIS_MS }),
+  [QUEUES.ANALYSIS]: createAnalysisProcessor({
+    githubApp,
+    appId: config.GITHUB_APP_ID,
+    pricing: {
+      inputPerMTok: config.LLM_INPUT_USD_PER_MTOK,
+      outputPerMTok: config.LLM_OUTPUT_USD_PER_MTOK,
+    },
+    analyzer: createAnalyzerClient({
+      baseUrl: config.ANALYZER_URL,
+      internalToken: config.INTERNAL_TOKEN,
+      timeoutMs: config.ANALYZER_TIMEOUT_MS,
+    }),
+  }),
 };
 
 await connection.ping();

@@ -62,12 +62,17 @@ Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, hea
                status: 'queued'|'running'|'completed'|'failed', error,
                riskScore, riskBreakdown: { hotspot, churn, testGap, staticSeverity, size },
                counts: { critical, high, medium, low },
+               tools: [{ name, status, error }],
+               analyzedAt, reviewId, reviewPostedAt,   // retry checkpoints (no 2nd LLM call / review)
                summaryCommentId, checkRunId,
+               rerunCount,                              // manual re-runs; part of the re-run job id
                durationMs, llmTokens: { input, output }, costUsd,
                startedAt, completedAt }       // unique index: repoId+prNumber+headSha
-Issue        { analysisId, repoId, source: 'gitleaks'|'eslint'|'semgrep'|'llm',
+Issue        { analysisId, repoId, source: 'gitleaks'|'eslint'|'semgrep'|'llm', ruleId,
                file, lineStart, lineEnd, severity, category, title,
-               explanation, suggestion, confidence, fingerprint }
+               explanation, suggestion, confidence, fingerprint, postedInline }
+               // category: bug|security|performance|error-handling|logic|secret|lint
+               // unique index: analysisId+fingerprint (retries replace an analysis's issues)
 Fix          { analysisId, issueIds, patch, status: 'pending'|'verified'|'failed'|'merged'|'closed',
                testLogTail, branch, prNumber, durationMs }
 CodeChunk    { repoId, sha, file, symbol, kind: 'function'|'class'|'method'|'module',
@@ -100,8 +105,8 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 | GET | `/repos` | User's repos + last risk |
 | GET | `/repos/:id/analyses?page=` | PR analyses |
 | GET | `/analyses/:id` | Analysis + issues + fixes |
-| POST | `/analyses/:id/rerun` | Re-enqueue |
-| GET | `/stats/overview` | Totals, avg risk, fix success rate, cost |
+| POST | `/analyses/:id/rerun` | Re-enqueue a `completed`/`failed` analysis → 202 `{ analysis }`. Needs a JSON body (415 otherwise, CSRF guard); 409 if queued/running or repo inactive; 404 if not the user's. Clears `analyzedAt` so the analyzer + LLM run again; keeps `reviewPostedAt`/`reviewId` (same head SHA, so no second inline review) and `summaryCommentId` (the summary is updated in place). Job id `repoId-prNumber-headSha-rerun-N` |
+| GET | `/stats/overview` | `{ repos, analyses, prsAnalyzed, completed, failed, avgRisk, issues{critical,high,medium,low,total}, llm{inputTokens,outputTokens,costUsd}, riskOverTime[{date,analyses,avgRisk}] (30 days, UTC), recent[] }` for the user's active repos. Fix success rate is added with auto-fix (Day 8) |
 | GET | `/demo/*` | Read-only demo data (no auth) |
 | POST | `/webhooks/github` | Webhook receiver (raw body!) |
 | GET | `/health`, `/metrics` | Ops |
@@ -109,13 +114,41 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 ## 7. Analyzer API (FastAPI, prefix `/v1`)
 ```python
 POST /v1/analyze  AnalyzeRequest  { repo_full_name, token, base_sha, head_sha, pr_title, pr_body }
-                  AnalyzeResponse { findings: [Finding], risk: Risk, files_changed: int,
-                                    llm_tokens: {input, output}, duration_ms }
+                  AnalyzeResponse { findings: [Finding], risk: Risk | null, files_changed: int,
+                                    llm_tokens: {input, output}, duration_ms,
+                                    tools: [{ name: gitleaks|eslint|semgrep|llm,
+                                              status: ok|failed|timeout|skipped,
+                                              duration_ms, findings, error }] }
+                  Errors: 401 bad internal token, 422 invalid request (input never echoed),
+                          502 clone/fetch failed (worker retries). A failing tool does not
+                          fail the request; it is reported in `tools`.
+Finding           { source, rule_id, file, line_start, line_end, severity, category, title,
+                    explanation, suggestion, confidence, fingerprint }
 POST /v1/index    { repo_id, repo_full_name, token, sha } -> { chunks: int, duration_ms }
 POST /v1/fix      { repo_full_name, token, head_sha, issues: [Finding] } -> { patches: [{issue_fingerprint, diff}] }
 GET  /health, /metrics
 ```
 Internal auth: header `X-Internal-Token` shared secret; analyzer is not exposed publicly.
+
+### Static analysis (Day 3)
+- Checkout: `git init` + `git fetch --filter=blob:none origin <base> <head>`, detached checkout of head in a temp dir that is always removed. The token travels as an HTTP header via `GIT_CONFIG_*` env vars (never argv, `.git/config` or logs).
+- Diff: `git diff --unified=0 base...head` (merge base, like GitHub); only added/modified lines count. Symlinks, `node_modules`/`vendor`/`dist`/`build`, `*.min.js`, files > 1 MB and unsafe paths are skipped.
+- Tools run in parallel on changed files only, each with `TOOL_TIMEOUT_SEC`, a minimal env (no secrets) and **bundled configs only** — repo `eslint.config.js`/`.gitleaks.toml` are ignored (D11).
+- Severity: gitleaks and semgrep secret rules = critical; semgrep ERROR/WARNING/INFO = high/medium/low; ESLint bug-class rules and parse errors = high, other errors = medium, warnings = low.
+- Only findings that overlap changed lines are kept; deduped by fingerprint. Secret values and source lines are never copied from tool output.
+
+### LLM review (Day 4)
+- Enabled only when `GEMINI_API_KEY` and `LLM_MODEL` are set (`tools[llm].status = skipped` otherwise).
+- Prompt = system prompt (`app/llm/prompts/system.md`) + PR title/description + static findings + diff hunks (`-U3`) with head line numbers (`app/llm/prompts/review.md`). Lines flagged as secrets are **redacted before the diff leaves the analyzer**. PR text and code are declared untrusted data in the system prompt.
+- Budget: diff is split per file into batches of `LLM_BATCH_TOKENS`, at most `MAX_DIFF_TOKENS` per PR (flagged / bigger files first; the rest are reported as not reviewed). Up to 3 batches run concurrently.
+- Gemini JSON mode with a response schema, 60 s timeout, 3 retries with exponential backoff + jitter on 429/5xx/timeouts. A failed batch is reported, not fatal.
+- Output validated item by item with Pydantic; dropped if invalid, `confidence < 0.6`, file not in the diff, or not on an added line; dropped if it repeats a static finding (same fingerprint, or same file + category on overlapping lines).
+
+### PR feedback (worker, Day 4)
+1. One review (`event: COMMENT`) on `headSha` with up to 15 inline comments, most severe first. Lines are checked against GitHub's own PR patch first; if GitHub still answers 422 the issues are listed in the summary instead.
+2. One summary comment carrying `<!-- faultline-summary -->`, posted by the app. On later pushes it is found (stored id of the PR's previous analysis, else marker + `performed_via_github_app.id`) and **updated**, never duplicated.
+3. All tool/LLM text is escaped (`<` → `&lt;`, `@` mentions neutralized) so it cannot inject HTML, fake markers or pings.
+4. 401/403/404 while posting → analysis still `completed`, with `error` explaining that comments were not posted. App permissions needed: Pull requests (write), Issues (write).
 
 ### LLM finding schema (strict)
 ```json
@@ -181,8 +214,17 @@ GITHUB_CLIENT_SECRET=
 GITHUB_WEBHOOK_SECRET=
 # analyzer
 ANALYZER_URL=http://analyzer:8000
+ANALYZER_TIMEOUT_MS=300000   # worker -> analyzer
+TOOL_TIMEOUT_SEC=60          # per static tool
+MAX_CHANGED_FILES=300
+SEMGREP_CONFIGS=p/javascript,p/secrets
 GEMINI_API_KEY=
 LLM_MODEL=           # a Gemini Flash model
+LLM_TIMEOUT_SEC=60
+MAX_DIFF_TOKENS=60000        # total per PR
+LLM_BATCH_TOKENS=20000       # per Gemini request
+LLM_INPUT_USD_PER_MTOK=      # optional, for costUsd
+LLM_OUTPUT_USD_PER_MTOK=
 EMBEDDING_MODEL=     # a Gemini embedding model
 # sandbox
 SANDBOX_IMAGE=node:20-bookworm-slim

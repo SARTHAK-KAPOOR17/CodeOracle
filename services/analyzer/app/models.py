@@ -1,0 +1,68 @@
+"""Request/response models for the analyzer API (ARCHITECTURE.md section 7)."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
+
+Sha = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
+RepoFullName = Annotated[
+    str, StringConstraints(pattern=r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", max_length=140)
+]
+
+Severity = Literal["critical", "high", "medium", "low"]
+Category = Literal["bug", "security", "performance", "error-handling", "logic", "secret", "lint"]
+Source = Literal["gitleaks", "eslint", "semgrep", "llm"]
+
+
+class Finding(BaseModel):
+    """One normalized issue from any source. Line numbers refer to the head commit."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: Source
+    rule_id: str | None = Field(default=None, max_length=200)
+    file: str = Field(min_length=1, max_length=1024)
+    line_start: int = Field(ge=1)
+    line_end: int = Field(ge=1)
+    severity: Severity
+    category: Category
+    title: str = Field(min_length=1, max_length=300)
+    explanation: str = Field(default="", max_length=4000)
+    suggestion: str | None = Field(default=None, max_length=4000)
+    confidence: float = Field(ge=0.0, le=1.0)
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{40}$")
+
+
+class AnalyzeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    repo_full_name: RepoFullName
+    token: SecretStr = Field(min_length=1, max_length=255)
+    base_sha: Sha
+    head_sha: Sha
+    pr_title: str | None = Field(default=None, max_length=1024)
+    pr_body: str | None = Field(default=None, max_length=65_536)
+
+
+class LlmTokens(BaseModel):
+    input: int = 0
+    output: int = 0
+
+
+class ToolRun(BaseModel):
+    """Outcome of one tool or the LLM review. A failed one does not fail the whole analysis."""
+
+    name: Literal["gitleaks", "eslint", "semgrep", "llm"]
+    status: Literal["ok", "failed", "timeout", "skipped"]
+    duration_ms: int
+    findings: int = 0
+    error: str | None = None
+
+
+class AnalyzeResponse(BaseModel):
+    findings: list[Finding]
+    risk: None = None  # computed on Day 7
+    files_changed: int
+    llm_tokens: LlmTokens = LlmTokens()
+    duration_ms: int
+    tools: list[ToolRun] = []
