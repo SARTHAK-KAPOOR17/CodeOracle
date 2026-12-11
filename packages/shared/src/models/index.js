@@ -71,6 +71,12 @@ const analysisSchema = new Schema(
       medium: { type: Number, default: 0 },
       low: { type: Number, default: 0 },
     },
+    tools: [{ _id: false, name: String, status: String, error: String }],
+    // Checkpoints so a retried job never re-runs the LLM or re-posts the review.
+    analyzedAt: Date,
+    reviewId: Number,
+    reviewPostedAt: Date,
+    rerunCount: { type: Number, default: 0 },
     summaryCommentId: Number,
     checkRunId: Number,
     durationMs: Number,
@@ -113,6 +119,7 @@ const issueSchema = new Schema(
     suggestion: String,
     confidence: Number,
     fingerprint: { type: String, required: true },
+    postedInline: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

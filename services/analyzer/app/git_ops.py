@@ -28,15 +28,35 @@ class GitError(Exception):
     """Git failed. The message is already redacted and safe to return to the caller."""
 
 
+@dataclass(frozen=True)
+class DiffLine:
+    kind: str  # "+" added, "-" removed, " " context
+    new_no: int | None  # line number in the head commit (None for removed lines)
+    text: str
+
+
+@dataclass
+class Hunk:
+    header: str
+    lines: list[DiffLine] = field(default_factory=list)
+
+
 @dataclass
 class ChangedFile:
     path: str
     added: list[tuple[int, int]] = field(default_factory=list)  # inclusive line ranges (head)
     lines_added: int = 0
     lines_deleted: int = 0
+    hunks: list[Hunk] = field(default_factory=list)
 
     def touches(self, start: int, end: int) -> bool:
         return any(start <= hi and end >= lo for lo, hi in self.added)
+
+    def _add_line(self, n: int) -> None:
+        if self.added and self.added[-1][1] == n - 1:
+            self.added[-1] = (self.added[-1][0], n)
+        else:
+            self.added.append((n, n))
 
 
 # ---------- diff parsing (pure) ----------
@@ -76,41 +96,50 @@ def _strip_prefix(path: str) -> str | None:
 
 
 def parse_unified_diff(diff: str) -> list[ChangedFile]:
-    """Parse `git diff --unified=0` output into files with added line ranges in the head commit.
+    """Parse `git diff` output (any context size) into files with added line ranges and hunks.
 
-    Deleted and binary files are dropped: there is nothing in the head commit to analyze.
+    Line numbers refer to the head commit. Deleted and binary files are dropped: there is
+    nothing in the head commit to analyze.
     """
     files: list[ChangedFile] = []
     current: ChangedFile | None = None
-    in_hunk = False
+    hunk: Hunk | None = None
+    new_no = 0
 
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            current, in_hunk = None, False
+            current, hunk = None, None
             continue
-        if line.startswith("+++ ") and not in_hunk:
+        if hunk is None and line.startswith("+++ "):
             path = _strip_prefix(line[4:])
             current = ChangedFile(path=path) if path else None
             if current:
                 files.append(current)
             continue
-        if line.startswith("--- ") and not in_hunk:
+        if hunk is None and line.startswith("--- "):
             continue
         match = _HUNK_RE.match(line)
         if match:
-            in_hunk = True
-            if current is None:
-                continue
-            start = int(match.group(1))
-            count = int(match.group(2)) if match.group(2) is not None else 1
-            if count > 0:
-                current.added.append((start, start + count - 1))
+            new_no = int(match.group(1))
+            hunk = Hunk(header=line[: line.index("@@", 2) + 2])
+            if current is not None:
+                current.hunks.append(hunk)
             continue
-        if in_hunk and current is not None:
-            if line.startswith("+"):
-                current.lines_added += 1
-            elif line.startswith("-"):
-                current.lines_deleted += 1
+        if hunk is None or current is None or not line:
+            continue
+        kind, text = line[0], line[1:]
+        if kind == "+":
+            current._add_line(new_no)
+            current.lines_added += 1
+            hunk.lines.append(DiffLine("+", new_no, text))
+            new_no += 1
+        elif kind == "-":
+            current.lines_deleted += 1
+            hunk.lines.append(DiffLine("-", None, text))
+        elif kind == " ":
+            hunk.lines.append(DiffLine(" ", new_no, text))
+            new_no += 1
+        # "\ No newline at end of file" and anything else carry no line
     return [f for f in files if f.added]
 
 
@@ -216,13 +245,16 @@ async def checkout(
 
 
 async def changed_files(repo: Path, token: str, base_sha: str, head_sha: str) -> list[ChangedFile]:
-    """Files changed by the PR (three-dot: relative to the merge base, like GitHub shows)."""
+    """Files changed by the PR (three-dot: relative to the merge base, like GitHub shows).
+
+    Three lines of context are kept so the LLM review sees the code around each change.
+    """
     diff = await _git(
         [
             "-c",
             "core.quotePath=false",
             "diff",
-            "--unified=0",
+            "--unified=3",
             "--no-color",
             "--no-ext-diff",
             "--no-renames",

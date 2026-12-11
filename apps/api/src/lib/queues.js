@@ -16,10 +16,14 @@ export function createQueues(redisUrl, logger) {
   };
 }
 
-/** Validate and enqueue an analysis job; jobId makes re-deliveries a no-op. */
-export async function enqueueAnalysis(queue, { repoId, ...data }) {
+/**
+ * Validate and enqueue an analysis job; jobId makes re-deliveries a no-op.
+ * `attempt` (manual re-runs) gives each re-run its own job id so BullMQ does not dedupe it away.
+ */
+export async function enqueueAnalysis(queue, { repoId, ...data }, { attempt } = {}) {
   const job = parseJob(QUEUES.ANALYSIS, data);
-  const jobId = analysisJobId({ repoId, prNumber: job.prNumber, headSha: job.headSha });
+  const baseId = analysisJobId({ repoId, prNumber: job.prNumber, headSha: job.headSha });
+  const jobId = attempt ? `${baseId}-rerun-${attempt}` : baseId;
   await queue.add(QUEUES.ANALYSIS, job, { ...JOB_OPTIONS[QUEUES.ANALYSIS], jobId });
   return jobId;
 }

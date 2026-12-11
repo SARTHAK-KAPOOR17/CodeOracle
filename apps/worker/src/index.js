@@ -40,6 +40,11 @@ try {
 const processors = {
   [QUEUES.ANALYSIS]: createAnalysisProcessor({
     githubApp,
+    appId: config.GITHUB_APP_ID,
+    pricing: {
+      inputPerMTok: config.LLM_INPUT_USD_PER_MTOK,
+      outputPerMTok: config.LLM_OUTPUT_USD_PER_MTOK,
+    },
     analyzer: createAnalyzerClient({
       baseUrl: config.ANALYZER_URL,
       internalToken: config.INTERNAL_TOKEN,

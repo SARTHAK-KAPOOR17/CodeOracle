@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     tool_timeout_sec: float = Field(default=60.0, ge=5, le=600)
     max_changed_files: int = Field(default=300, ge=1, le=5000)
     semgrep_configs: str = "p/javascript,p/secrets"
+    # LLM review (Day 4). Disabled when GEMINI_API_KEY or LLM_MODEL is unset.
+    llm_timeout_sec: float = Field(default=60.0, ge=5, le=600)
+    max_diff_tokens: int = Field(default=60_000, ge=1_000, le=1_000_000)
+    llm_batch_tokens: int = Field(default=20_000, ge=1_000, le=500_000)
+
+    @property
+    def llm_enabled(self) -> bool:
+        return bool(
+            self.gemini_api_key and self.gemini_api_key.get_secret_value() and self.llm_model
+        )
 
     @property
     def semgrep_config_list(self) -> list[str]:

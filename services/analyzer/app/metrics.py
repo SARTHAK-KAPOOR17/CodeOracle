@@ -11,3 +11,6 @@ STAGE_DURATION = Histogram(
 STAGE_TOTAL = Counter(
     "faultline_stage_total", "Analyzer pipeline stage outcomes", ["stage", "status"]
 )
+
+LLM_TOKENS = Counter("faultline_llm_tokens_total", "LLM tokens used", ["direction", "model"])
+LLM_ERRORS = Counter("faultline_llm_errors_total", "LLM call failures", ["reason"])

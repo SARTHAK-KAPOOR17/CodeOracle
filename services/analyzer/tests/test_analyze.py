@@ -101,7 +101,7 @@ def test_analyze_returns_changed_line_findings_and_tool_status(
     assert data["risk"] is None
     assert data["files_changed"] == 1
     status = {t["name"]: t["status"] for t in data["tools"]}
-    assert status == {"eslint": "ok", "gitleaks": "failed", "semgrep": "timeout"}
+    assert status == {"eslint": "ok", "gitleaks": "failed", "semgrep": "timeout", "llm": "skipped"}
     assert GH_TOKEN not in res.text
 
 
@@ -139,3 +139,44 @@ def test_run_command_does_not_leak_secrets_into_env(monkeypatch: pytest.MonkeyPa
     argv = [sys.executable, "-c", "import os; print(os.environ.get('INTERNAL_TOKEN', 'absent'))"]
     res = asyncio.run(run_command(argv))
     assert res.stdout.decode().strip() == "absent"
+
+
+def test_llm_findings_are_merged_and_tokens_reported(
+    monkeypatch: pytest.MonkeyPatch, fake_repo: Path
+) -> None:
+    from app.llm.client import LlmResult
+
+    class FakeLlm:
+        async def generate_json(self, *, system, prompt, schema):
+            body = {
+                "findings": [
+                    {
+                        "file": "src/user.js",
+                        "line_start": 5,
+                        "line_end": 5,
+                        "severity": "high",
+                        "category": "logic",
+                        "title": "Wrong comparison",
+                        "explanation": "x",
+                        "suggestion": "y",
+                        "confidence": 0.9,
+                    }
+                ]
+            }
+            import json as _json
+
+            return LlmResult(_json.dumps(body), input_tokens=321, output_tokens=12)
+
+    async def eslint_ok(root, files):
+        return [_finding(4)]
+
+    _use_tools(monkeypatch, {"eslint": eslint_ok})
+    monkeypatch.setattr(pipeline, "build_llm", lambda settings: FakeLlm())
+    client = TestClient(create_app())
+    data = client.post("/v1/analyze", json=BODY, headers=HEADERS).json()
+    assert sorted((f["source"], f["line_start"]) for f in data["findings"]) == [
+        ("eslint", 4),
+        ("llm", 5),
+    ]
+    assert data["llm_tokens"] == {"input": 321, "output": 12}
+    assert {t["name"]: t["status"] for t in data["tools"]}["llm"] == "ok"
