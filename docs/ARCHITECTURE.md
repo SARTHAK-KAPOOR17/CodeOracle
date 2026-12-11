@@ -65,6 +65,7 @@ Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, hea
                tools: [{ name, status, error }],
                analyzedAt, reviewId, reviewPostedAt,   // retry checkpoints (no 2nd LLM call / review)
                summaryCommentId, checkRunId,
+               rerunCount,                              // manual re-runs; part of the re-run job id
                durationMs, llmTokens: { input, output }, costUsd,
                startedAt, completedAt }       // unique index: repoId+prNumber+headSha
 Issue        { analysisId, repoId, source: 'gitleaks'|'eslint'|'semgrep'|'llm', ruleId,
@@ -104,8 +105,8 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 | GET | `/repos` | User's repos + last risk |
 | GET | `/repos/:id/analyses?page=` | PR analyses |
 | GET | `/analyses/:id` | Analysis + issues + fixes |
-| POST | `/analyses/:id/rerun` | Re-enqueue |
-| GET | `/stats/overview` | Totals, avg risk, fix success rate, cost |
+| POST | `/analyses/:id/rerun` | Re-enqueue a `completed`/`failed` analysis → 202 `{ analysis }`. Needs a JSON body (415 otherwise, CSRF guard); 409 if queued/running or repo inactive; 404 if not the user's. Clears `analyzedAt` so the analyzer + LLM run again; keeps `reviewPostedAt`/`reviewId` (same head SHA, so no second inline review) and `summaryCommentId` (the summary is updated in place). Job id `repoId-prNumber-headSha-rerun-N` |
+| GET | `/stats/overview` | `{ repos, analyses, prsAnalyzed, completed, failed, avgRisk, issues{critical,high,medium,low,total}, llm{inputTokens,outputTokens,costUsd}, riskOverTime[{date,analyses,avgRisk}] (30 days, UTC), recent[] }` for the user's active repos. Fix success rate is added with auto-fix (Day 8) |
 | GET | `/demo/*` | Read-only demo data (no auth) |
 | POST | `/webhooks/github` | Webhook receiver (raw body!) |
 | GET | `/health`, `/metrics` | Ops |
