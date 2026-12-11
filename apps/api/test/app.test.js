@@ -51,6 +51,11 @@ describe('loadConfig', () => {
     expect(cfg.COOKIE_DOMAIN).toBeUndefined();
   });
 
+  it('reports a missing variable as required', () => {
+    const { MONGODB_URI: _omit, ...env } = TEST_ENV;
+    expect(() => loadConfig(env)).toThrow(/MONGODB_URI: required \(set it in \.env\)/);
+  });
+
   it('rejects a non-mongo URI', () => {
     expect(() => loadConfig({ ...TEST_ENV, MONGODB_URI: 'http://x' })).toThrow(/MONGODB_URI/);
   });

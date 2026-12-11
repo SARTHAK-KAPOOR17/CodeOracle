@@ -20,12 +20,20 @@ const schema = z.object({
   LLM_OUTPUT_USD_PER_MTOK: z.coerce.number().min(0).optional(),
 });
 
+// zod 4 reports a missing variable as "expected string, received undefined": say what to do.
+function describeIssue(issue) {
+  const missing = issue.code === 'invalid_type' && /received undefined/.test(issue.message);
+  return missing ? 'required (set it in .env)' : issue.message;
+}
+
 /** Validate env; empty strings count as unset and values are never echoed in errors. */
 export function loadConfig(env = process.env) {
   const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== ''));
   const result = schema.safeParse(cleaned);
   if (!result.success) {
-    const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n  ');
+    const issues = result.error.issues
+      .map((i) => `${i.path.join('.')}: ${describeIssue(i)}`)
+      .join('\n  ');
     throw new Error(`Invalid environment configuration:\n  ${issues}`);
   }
   return Object.freeze(result.data);
