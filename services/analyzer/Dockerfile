@@ -1,6 +1,10 @@
 # syntax=docker/dockerfile:1
 # Build context: services/analyzer
 
+ARG GITLEAKS_VERSION=8.21.2
+ARG SEMGREP_VERSION=1.97.0
+
+# --- Python app deps ---
 FROM python:3.11-slim AS builder
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN python -m venv /opt/venv
@@ -10,11 +14,47 @@ COPY pyproject.toml ./
 COPY app ./app
 RUN pip install .
 
+# --- Semgrep in its own venv so its pinned deps never clash with the app's ---
+FROM python:3.11-slim AS semgrep
+ARG SEMGREP_VERSION
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN python -m venv /opt/semgrep && /opt/semgrep/bin/pip install "semgrep==${SEMGREP_VERSION}"
+
+# --- Gitleaks: pinned release, verified against the release checksums ---
+FROM debian:bookworm-slim AS gitleaks
+ARG GITLEAKS_VERSION
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /dl
+RUN set -eux; \
+    case "${TARGETARCH:-amd64}" in amd64) arch=x64 ;; arm64) arch=arm64 ;; *) exit 1 ;; esac; \
+    file="gitleaks_${GITLEAKS_VERSION}_linux_${arch}.tar.gz"; \
+    base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"; \
+    curl -fsSLO "${base}/${file}"; \
+    curl -fsSL "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" -o checksums.txt; \
+    grep " ${file}\$" checksums.txt | sha256sum -c -; \
+    tar -xzf "${file}" gitleaks; \
+    install -m 0755 gitleaks /usr/local/bin/gitleaks
+
+# --- Bundled ESLint (pinned in eslint/package.json) ---
+FROM node:20-bookworm-slim AS eslint
+WORKDIR /opt/eslint
+COPY eslint/package.json eslint/eslint.config.mjs ./
+RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund
+
 FROM python:3.11-slim AS runtime
-ENV PATH=/opt/venv/bin:$PATH \
+ENV PATH=/opt/venv/bin:/opt/semgrep/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
-RUN useradd --system --uid 10001 --create-home analyzer
+    PYTHONUNBUFFERED=1 \
+    FAULTLINE_ESLINT_HOME=/opt/eslint
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --create-home analyzer
+COPY --from=eslint /usr/local/bin/node /usr/local/bin/node
+COPY --from=eslint /opt/eslint /opt/eslint
+COPY --from=gitleaks /usr/local/bin/gitleaks /usr/local/bin/gitleaks
+COPY --from=semgrep /opt/semgrep /opt/semgrep
 COPY --from=builder /opt/venv /opt/venv
 WORKDIR /srv
 USER analyzer

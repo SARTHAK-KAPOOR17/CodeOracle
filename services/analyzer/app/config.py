@@ -17,6 +17,14 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     embedding_model: str | None = None
     mongodb_uri: SecretStr | None = None
+    # Static analysis (Day 3)
+    tool_timeout_sec: float = Field(default=60.0, ge=5, le=600)
+    max_changed_files: int = Field(default=300, ge=1, le=5000)
+    semgrep_configs: str = "p/javascript,p/secrets"
+
+    @property
+    def semgrep_config_list(self) -> list[str]:
+        return [c.strip() for c in self.semgrep_configs.split(",") if c.strip()]
 
     @property
     def is_production(self) -> bool:

@@ -65,9 +65,11 @@ Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, hea
                summaryCommentId, checkRunId,
                durationMs, llmTokens: { input, output }, costUsd,
                startedAt, completedAt }       // unique index: repoId+prNumber+headSha
-Issue        { analysisId, repoId, source: 'gitleaks'|'eslint'|'semgrep'|'llm',
+Issue        { analysisId, repoId, source: 'gitleaks'|'eslint'|'semgrep'|'llm', ruleId,
                file, lineStart, lineEnd, severity, category, title,
                explanation, suggestion, confidence, fingerprint }
+               // category: bug|security|performance|error-handling|logic|secret|lint
+               // unique index: analysisId+fingerprint (retries replace an analysis's issues)
 Fix          { analysisId, issueIds, patch, status: 'pending'|'verified'|'failed'|'merged'|'closed',
                testLogTail, branch, prNumber, durationMs }
 CodeChunk    { repoId, sha, file, symbol, kind: 'function'|'class'|'method'|'module',
@@ -109,13 +111,27 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 ## 7. Analyzer API (FastAPI, prefix `/v1`)
 ```python
 POST /v1/analyze  AnalyzeRequest  { repo_full_name, token, base_sha, head_sha, pr_title, pr_body }
-                  AnalyzeResponse { findings: [Finding], risk: Risk, files_changed: int,
-                                    llm_tokens: {input, output}, duration_ms }
+                  AnalyzeResponse { findings: [Finding], risk: Risk | null, files_changed: int,
+                                    llm_tokens: {input, output}, duration_ms,
+                                    tools: [{ name, status: ok|failed|timeout|skipped,
+                                              duration_ms, findings, error }] }
+                  Errors: 401 bad internal token, 422 invalid request (input never echoed),
+                          502 clone/fetch failed (worker retries). A failing tool does not
+                          fail the request; it is reported in `tools`.
+Finding           { source, rule_id, file, line_start, line_end, severity, category, title,
+                    explanation, suggestion, confidence, fingerprint }
 POST /v1/index    { repo_id, repo_full_name, token, sha } -> { chunks: int, duration_ms }
 POST /v1/fix      { repo_full_name, token, head_sha, issues: [Finding] } -> { patches: [{issue_fingerprint, diff}] }
 GET  /health, /metrics
 ```
 Internal auth: header `X-Internal-Token` shared secret; analyzer is not exposed publicly.
+
+### Static analysis (Day 3)
+- Checkout: `git init` + `git fetch --filter=blob:none origin <base> <head>`, detached checkout of head in a temp dir that is always removed. The token travels as an HTTP header via `GIT_CONFIG_*` env vars (never argv, `.git/config` or logs).
+- Diff: `git diff --unified=0 base...head` (merge base, like GitHub); only added/modified lines count. Symlinks, `node_modules`/`vendor`/`dist`/`build`, `*.min.js`, files > 1 MB and unsafe paths are skipped.
+- Tools run in parallel on changed files only, each with `TOOL_TIMEOUT_SEC`, a minimal env (no secrets) and **bundled configs only** — repo `eslint.config.js`/`.gitleaks.toml` are ignored (D11).
+- Severity: gitleaks and semgrep secret rules = critical; semgrep ERROR/WARNING/INFO = high/medium/low; ESLint bug-class rules and parse errors = high, other errors = medium, warnings = low.
+- Only findings that overlap changed lines are kept; deduped by fingerprint. Secret values and source lines are never copied from tool output.
 
 ### LLM finding schema (strict)
 ```json
@@ -181,6 +197,10 @@ GITHUB_CLIENT_SECRET=
 GITHUB_WEBHOOK_SECRET=
 # analyzer
 ANALYZER_URL=http://analyzer:8000
+ANALYZER_TIMEOUT_MS=300000   # worker -> analyzer
+TOOL_TIMEOUT_SEC=60          # per static tool
+MAX_CHANGED_FILES=300
+SEMGREP_CONFIGS=p/javascript,p/secrets
 GEMINI_API_KEY=
 LLM_MODEL=           # a Gemini Flash model
 EMBEDDING_MODEL=     # a Gemini embedding model

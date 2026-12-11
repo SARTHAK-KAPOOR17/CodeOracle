@@ -1,11 +1,19 @@
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.logging import configure_logging
-from app.security import require_internal_token
+from app.routes import v1
 
-# Every /v1 route requires X-Internal-Token. Routes are added from Day 3 onwards.
-v1 = APIRouter(prefix="/v1", dependencies=[Depends(require_internal_token)])
+
+async def _validation_error(_req: Request, exc: RequestValidationError) -> JSONResponse:
+    # FastAPI echoes invalid input by default; requests carry a GitHub token, so only
+    # field locations and messages are returned.
+    errors = [{"loc": e.get("loc"), "msg": e.get("msg")} for e in exc.errors()]
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content={"detail": errors}
+    )
 
 
 def create_app() -> FastAPI:
@@ -19,6 +27,7 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None if settings.is_production else "/openapi.json",
     )
+    app.add_exception_handler(RequestValidationError, _validation_error)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict[str, str]:
