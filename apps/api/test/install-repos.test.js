@@ -147,6 +147,9 @@ describe('repos and analyses REST', () => {
       baseSha: SHA('b'),
       status: 'completed',
       riskScore: 40,
+      riskBreakdown: { hotspot: 12, churn: 4, testGap: 20, staticSeverity: 4, size: 0 },
+      riskReasons: ['1 source file changed with no test changes'],
+      riskHistory: 'ok',
     });
     await Analysis.create({
       repoId: repo._id,
@@ -200,7 +203,14 @@ describe('repos and analyses REST', () => {
       .get(`/api/analyses/${analysis._id}`)
       .set('Cookie', sessionFor(alice));
     expect(res.status).toBe(200);
-    expect(res.body.analysis).toMatchObject({ prNumber: 3, status: 'completed', riskScore: 40 });
+    expect(res.body.analysis).toMatchObject({
+      prNumber: 3,
+      status: 'completed',
+      riskScore: 40,
+      riskBreakdown: { hotspot: 12, churn: 4, testGap: 20, staticSeverity: 4, size: 0 },
+      riskReasons: ['1 source file changed with no test changes'],
+      riskHistory: 'ok',
+    });
     expect(res.body.issues).toEqual([]);
   });
 

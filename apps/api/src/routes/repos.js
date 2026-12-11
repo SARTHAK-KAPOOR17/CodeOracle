@@ -45,6 +45,8 @@ export function toAnalysis(a) {
     error: a.error ?? null,
     riskScore: a.riskScore ?? null,
     riskBreakdown: a.riskBreakdown ?? null,
+    riskReasons: a.riskReasons ?? [],
+    riskHistory: a.riskHistory ?? null,
     counts: a.counts ?? null,
     durationMs: a.durationMs ?? null,
     issuesCount: a.counts
