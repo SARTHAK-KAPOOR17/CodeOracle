@@ -6,8 +6,8 @@ const tokenResponse = z.object({ access_token: z.string().min(1) });
 const githubUser = z.object({
   id: z.number().int().positive(),
   login: z.string().min(1),
-  avatar_url: z.string().url().nullable().optional(),
-  email: z.string().email().nullable().optional(),
+  avatar_url: z.url().nullable().optional(),
+  email: z.string().max(320).nullable().optional(), // display only; GitHub already verified it
 });
 
 /**

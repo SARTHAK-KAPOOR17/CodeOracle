@@ -3,8 +3,8 @@ import { z } from 'zod';
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  REDIS_URL: z.string().url().default('redis://redis:6379'),
-  ANALYZER_URL: z.string().url().default('http://analyzer:8000'),
+  REDIS_URL: z.url().default('redis://redis:6379'),
+  ANALYZER_URL: z.url().default('http://analyzer:8000'),
   INTERNAL_TOKEN: z.string().min(32, 'must be at least 32 characters (openssl rand -hex 32)'),
   MONGODB_URI: z
     .string()

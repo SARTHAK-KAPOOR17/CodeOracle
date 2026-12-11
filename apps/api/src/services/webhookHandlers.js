@@ -35,7 +35,7 @@ const pullRequestEvent = z.object({
   number: z.number().int().positive(),
   pull_request: z.object({
     title: z.string().max(1024),
-    html_url: z.string().url(),
+    html_url: z.url({ protocol: /^https$/ }),
     user: z.object({ login: z.string() }),
     head: z.object({ sha, ref: z.string() }),
     base: z.object({ sha }),
@@ -130,7 +130,7 @@ async function upsertAnalysis(filter, onInsert, update) {
     return await Analysis.findOneAndUpdate(
       filter,
       { $setOnInsert: onInsert, $set: update },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     ).lean();
   } catch (err) {
     // Two concurrent deliveries can race on the unique index; the loser reads the winner's doc.
@@ -158,7 +158,7 @@ async function onPullRequest(payload, { queues, log }) {
       },
       $setOnInsert: { active: true },
     },
-    { upsert: true, new: true },
+    { upsert: true, returnDocument: 'after' },
   ).lean();
   if (!repo.active) return { ignored: true, reason: 'repository inactive' };
 

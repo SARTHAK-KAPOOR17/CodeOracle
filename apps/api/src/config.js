@@ -10,9 +10,9 @@ const schema = z
     MONGODB_URI: z
       .string()
       .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
-    REDIS_URL: z.string().url().default('redis://redis:6379'),
-    WEB_URL: z.string().url().default('http://localhost:5173'),
-    API_URL: z.string().url().default('http://localhost:4000'),
+    REDIS_URL: z.url().default('redis://redis:6379'),
+    WEB_URL: z.url().default('http://localhost:5173'),
+    API_URL: z.url().default('http://localhost:4000'),
     JWT_SECRET: z.string().min(32, 'must be at least 32 characters (openssl rand -hex 32)'),
     COOKIE_DOMAIN: z.string().optional(),
     // 'lax' when web and api share a site (app.<domain> + api.<domain>); 'none' otherwise.

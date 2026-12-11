@@ -223,7 +223,7 @@ export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing, e
         $min: { startedAt: new Date(started) },
         $unset: { error: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!analysis) {
       const exists = await Analysis.exists({ _id: data.analysisId });

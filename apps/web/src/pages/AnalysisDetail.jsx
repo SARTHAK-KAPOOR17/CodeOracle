@@ -133,7 +133,7 @@ export default function AnalysisDetail() {
                 </span>
               </div>
               <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-                {a.prUrl ? (
+                {a.prUrl?.startsWith('https://') ? (
                   <a
                     href={a.prUrl}
                     target="_blank"
