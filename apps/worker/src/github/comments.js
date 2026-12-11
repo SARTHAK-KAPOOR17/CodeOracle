@@ -11,6 +11,7 @@ const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
 const EMOJI = { critical: '🔴', high: '🟠', medium: '🟡', low: '🔵' };
 const LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' };
 const TOOL_ICON = { ok: '✅', skipped: '⏭️', failed: '⚠️', timeout: '⏱️' };
+const RISK_ICON = { low: '🟢', medium: '🟡', high: '🔴' };
 
 // Fenced blocks and inline code spans: GitHub renders them literally (no HTML, no mentions).
 const CODE_RE = /(```[\s\S]*?```|`[^`\n]+`)/g;
@@ -155,6 +156,8 @@ export function formatSummary({
   inline = [],
   tools = [],
   llmTokens,
+  risk, // { score, level, reasons } or undefined
+  detailsUrl,
 }) {
   const sha = headSha.slice(0, 7);
   const inlineSet = new Set(inline.map((i) => i.fingerprint));
@@ -162,6 +165,11 @@ export function formatSummary({
   for (const i of issues) counts[i.severity] += 1;
 
   const out = [SUMMARY_MARKER, '## 🔍 Faultline review', ''];
+  if (typeof risk?.score === 'number') {
+    out.push(`**Bug Risk Score: ${risk.score}/100** ${RISK_ICON[risk.level] ?? ''} ${risk.level}`);
+    for (const reason of risk.reasons ?? []) out.push(`- ${sanitize(reason, 300)}`);
+    out.push('');
+  }
   if (!issues.length) {
     out.push(`✅ No issues found on the lines changed in \`${sha}\`.`);
   } else {
@@ -198,7 +206,8 @@ export function formatSummary({
       `> ⚠️ ${degraded.map((t) => t.name).join(', ')} did not run fully; results may be incomplete.`,
     );
   }
-  out.push('', `<sub>Updated for commit ${sha} · Risk score coming soon</sub>`);
+  const link = detailsUrl ? ` · [Open in Faultline](${detailsUrl})` : '';
+  out.push('', `<sub>Updated for commit ${sha}${link}</sub>`);
   return out.join('\n');
 }
 

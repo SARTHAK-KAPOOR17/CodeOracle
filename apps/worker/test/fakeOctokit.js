@@ -4,14 +4,21 @@ import { vi } from 'vitest';
 export const addedPatch = (n) =>
   `@@ -0,0 +1,${n} @@\n${Array.from({ length: n }, (_, i) => `+line ${i + 1}`).join('\n')}`;
 
-/** In-memory GitHub: PR files, issue comments and reviews. */
+/** In-memory GitHub: PR files, issue comments, reviews and check runs. */
 export function fakeOctokit({
   files = [{ filename: 'src/user.js', patch: addedPatch(30) }],
   comments = [],
   failReview,
+  failCheck,
   appId = 123,
 } = {}) {
-  const state = { comments: comments.map((c) => ({ ...c })), reviews: [], nextId: 1000 };
+  const state = {
+    comments: comments.map((c) => ({ ...c })),
+    reviews: [],
+    checkRuns: [],
+    nextId: 1000,
+    nextCheckId: 5000,
+  };
   const request = vi.fn(async (route, params) => {
     switch (route) {
       case 'GET /repos/{owner}/{repo}/pulls/{pull_number}':
@@ -35,6 +42,19 @@ export function fakeOctokit({
         };
         state.comments.push(c);
         return { data: c };
+      }
+      case 'POST /repos/{owner}/{repo}/check-runs': {
+        if (failCheck) throw failCheck;
+        const run = { ...params, id: state.nextCheckId++ };
+        state.checkRuns.push(run);
+        return { data: run };
+      }
+      case 'PATCH /repos/{owner}/{repo}/check-runs/{check_run_id}': {
+        if (failCheck) throw failCheck;
+        const run = state.checkRuns.find((r) => r.id === params.check_run_id);
+        if (!run) throw Object.assign(new Error('Not Found'), { status: 404 });
+        Object.assign(run, params, { id: run.id, updates: (run.updates ?? 0) + 1 });
+        return { data: run };
       }
       default:
         throw new Error(`unexpected route ${route}`);

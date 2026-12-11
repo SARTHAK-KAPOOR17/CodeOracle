@@ -66,6 +66,8 @@ const analysisSchema = new Schema(
       staticSeverity: Number,
       size: Number,
     },
+    riskReasons: [String], // up to 3, biggest contributors first
+    riskHistory: { type: String, enum: ['ok', 'unavailable', 'not_needed'] },
     counts: {
       critical: { type: Number, default: 0 },
       high: { type: Number, default: 0 },

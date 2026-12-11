@@ -58,6 +58,8 @@ const processors = {
       outputPerMTok: config.LLM_OUTPUT_USD_PER_MTOK,
     },
     enqueueIndex: (data) => enqueueIndexRepo(indexQueue, data),
+    webUrl: config.WEB_URL,
+    riskThresholds: { warnAt: config.RISK_WARN_AT, failAt: config.RISK_FAIL_AT },
   }),
   [QUEUES.INDEX_REPO]: createIndexRepoProcessor({ githubApp, analyzer }),
 };

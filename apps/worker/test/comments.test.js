@@ -86,16 +86,29 @@ describe('formatting', () => {
         { name: 'llm', status: 'ok' },
       ],
       llmTokens: { input: 1200, output: 80 },
+      risk: {
+        score: 72,
+        level: 'high',
+        reasons: [
+          '`src/payment.js` had 7 bug-fix commits in the last year',
+          'ping @admin <img src=x>',
+        ],
+      },
+      detailsUrl: 'https://app.example.com/analyses/abc',
     });
     expect(body.startsWith(SUMMARY_MARKER)).toBe(true);
+    expect(body).toContain('**Bug Risk Score: 72/100** 🔴 high');
+    expect(body).not.toContain('<img'); // reasons carry repo paths: escaped like all input
+    expect(body).not.toContain('@admin');
     expect(body.split(SUMMARY_MARKER)).toHaveLength(2); // exactly one marker
     expect(body).toMatchSnapshot();
   });
 
   it('formats a clean summary', () => {
-    expect(formatSummary({ owner: 'a', repo: 'b', headSha: HEAD, issues: [] })).toContain(
-      '✅ No issues found',
-    );
+    const body = formatSummary({ owner: 'a', repo: 'b', headSha: HEAD, issues: [] });
+    expect(body).toContain('✅ No issues found');
+    expect(body).not.toContain('Risk Score'); // no score yet: no risk section
+    expect(body).not.toContain('Open in Faultline');
   });
 
   it('computes commentable head lines from a patch', () => {
