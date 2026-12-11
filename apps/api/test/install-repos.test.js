@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Analysis, Installation, Repo, User } from '@faultline/shared/models';
+import { Analysis, Installation, Issue, Repo, User } from '@faultline/shared/models';
 import { clearTestMongo, startTestMongo, stopTestMongo } from '@faultline/shared/testing/mongo';
 import { SESSION_COOKIE, signSession } from '../src/lib/session.js';
 import { mongoUserRepo } from '../src/models/User.js';
@@ -202,6 +202,44 @@ describe('repos and analyses REST', () => {
     expect(res.status).toBe(200);
     expect(res.body.analysis).toMatchObject({ prNumber: 3, status: 'completed', riskScore: 40 });
     expect(res.body.issues).toEqual([]);
+  });
+
+  it('returns the analysis issues sorted by severity', async () => {
+    const base = {
+      analysisId: analysis._id,
+      repoId: repo._id,
+      file: 'src/a.js',
+      lineEnd: 1,
+      category: 'bug',
+      confidence: 1,
+    };
+    await Issue.create([
+      {
+        ...base,
+        source: 'eslint',
+        severity: 'low',
+        lineStart: 1,
+        title: 'low',
+        fingerprint: SHA('1'),
+      },
+      {
+        ...base,
+        source: 'gitleaks',
+        severity: 'critical',
+        category: 'secret',
+        lineStart: 9,
+        title: 'secret',
+        fingerprint: SHA('2'),
+      },
+    ]);
+    const res = await request(app)
+      .get(`/api/analyses/${analysis._id}`)
+      .set('Cookie', sessionFor(alice));
+    expect(res.body.issues.map((i) => [i.severity, i.lineStart])).toEqual([
+      ['critical', 9],
+      ['low', 1],
+    ]);
+    expect(res.body.issues[0]).toMatchObject({ source: 'gitleaks', file: 'src/a.js' });
   });
 
   it('rejects malformed ids and pages with 400', async () => {

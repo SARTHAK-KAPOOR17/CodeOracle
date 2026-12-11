@@ -1,14 +1,43 @@
-import { setTimeout as sleep } from 'node:timers/promises';
 import { UnrecoverableError } from 'bullmq';
-import { Analysis, mongoose } from '@faultline/shared/models';
+import { Analysis, Issue, SEVERITIES, mongoose } from '@faultline/shared/models';
 
 const MAX_ERROR_LENGTH = 500;
 
+function toIssue(f, { analysisId, repoId }) {
+  return {
+    analysisId,
+    repoId,
+    source: f.source,
+    ruleId: f.rule_id ?? undefined,
+    file: f.file,
+    lineStart: f.line_start,
+    lineEnd: f.line_end,
+    severity: f.severity,
+    category: f.category,
+    title: f.title,
+    explanation: f.explanation,
+    suggestion: f.suggestion ?? undefined,
+    confidence: f.confidence,
+    fingerprint: f.fingerprint,
+  };
+}
+
+export function countBySeverity(findings) {
+  const counts = Object.fromEntries(SEVERITIES.map((s) => [s, 0]));
+  for (const f of findings) counts[f.severity] += 1;
+  return counts;
+}
+
+/** GitHub says the installation is gone or no longer authorized: retrying cannot succeed. */
+function isPermanentGitHubError(err) {
+  return [401, 403, 404].includes(err?.status);
+}
+
 /**
- * Day 2 placeholder: queued → running → completed. Day 3 replaces the sleep with the real
- * analyzer call. Idempotent: an already-completed analysis is left untouched.
+ * analysis job: installation token -> analyzer /v1/analyze -> Issue docs + counts.
+ * Idempotent: a completed analysis is skipped, and a retry replaces that analysis's issues.
  */
-export function createAnalysisProcessor({ simulatedMs = 2000 } = {}) {
+export function createAnalysisProcessor({ githubApp, analyzer }) {
   async function process(data, { log }) {
     if (!mongoose.isValidObjectId(data.analysisId)) throw new UnrecoverableError('bad analysisId');
 
@@ -26,15 +55,63 @@ export function createAnalysisProcessor({ simulatedMs = 2000 } = {}) {
     }
     log.info('analysis running');
 
-    await sleep(simulatedMs);
+    let token;
+    try {
+      ({ token } = await githubApp.createInstallationToken(data.installationId));
+    } catch (err) {
+      const message = `could not create installation token (${err.status ?? err.name})`;
+      if (isPermanentGitHubError(err)) throw new UnrecoverableError(message);
+      throw new Error(message);
+    }
 
+    let result;
+    try {
+      result = await analyzer.analyze({
+        repo_full_name: data.repoFullName,
+        token,
+        base_sha: data.baseSha,
+        head_sha: data.headSha,
+        pr_title: analysis.prTitle ?? null,
+      });
+    } catch (err) {
+      if (err.retryable === false) throw new UnrecoverableError(err.message);
+      throw err;
+    }
+
+    for (const tool of result.tools) {
+      if (tool.status !== 'ok') log.warn({ tool: tool.name, status: tool.status }, 'tool degraded');
+    }
+    if (result.dropped) log.warn({ dropped: result.dropped }, 'invalid findings dropped');
+
+    const issues = result.findings.map((f) =>
+      toIssue(f, { analysisId: analysis._id, repoId: analysis.repoId }),
+    );
+    await Issue.deleteMany({ analysisId: analysis._id });
+    if (issues.length) await Issue.insertMany(issues, { ordered: false });
+
+    const counts = countBySeverity(result.findings);
     const completedAt = new Date();
     await Analysis.updateOne(
-      { _id: data.analysisId },
-      { $set: { status: 'completed', completedAt, durationMs: completedAt - started } },
+      { _id: analysis._id },
+      {
+        $set: {
+          status: 'completed',
+          counts,
+          llmTokens: result.llm_tokens,
+          completedAt,
+          durationMs: completedAt - started,
+        },
+      },
     );
-    log.info({ durationMs: completedAt - started }, 'analysis completed');
-    return { status: 'completed' };
+    log.info(
+      {
+        durationMs: completedAt - started,
+        issues: issues.length,
+        filesChanged: result.files_changed,
+      },
+      'analysis completed',
+    );
+    return { status: 'completed', issues: issues.length };
   }
 
   /** After the last retry: record the failure so the dashboard shows it. */

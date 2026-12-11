@@ -85,9 +85,45 @@ const analysisSchema = new Schema(
 analysisSchema.index({ repoId: 1, prNumber: 1, headSha: 1 }, { unique: true });
 analysisSchema.index({ repoId: 1, createdAt: -1 });
 
+export const ISSUE_SOURCES = Object.freeze(['gitleaks', 'eslint', 'semgrep', 'llm']);
+export const SEVERITIES = Object.freeze(['critical', 'high', 'medium', 'low']);
+export const ISSUE_CATEGORIES = Object.freeze([
+  'bug',
+  'security',
+  'performance',
+  'error-handling',
+  'logic',
+  'secret',
+  'lint',
+]);
+
+const issueSchema = new Schema(
+  {
+    analysisId: { type: Schema.Types.ObjectId, ref: 'Analysis', required: true },
+    repoId: { type: Schema.Types.ObjectId, ref: 'Repo', required: true },
+    source: { type: String, enum: ISSUE_SOURCES, required: true },
+    ruleId: String,
+    file: { type: String, required: true },
+    lineStart: { type: Number, required: true },
+    lineEnd: { type: Number, required: true },
+    severity: { type: String, enum: SEVERITIES, required: true },
+    category: { type: String, enum: ISSUE_CATEGORIES, required: true },
+    title: { type: String, required: true },
+    explanation: String,
+    suggestion: String,
+    confidence: Number,
+    fingerprint: { type: String, required: true },
+  },
+  { timestamps: true },
+);
+// One issue per fingerprint per analysis; retries replace the set.
+issueSchema.index({ analysisId: 1, fingerprint: 1 }, { unique: true });
+issueSchema.index({ repoId: 1, createdAt: -1 });
+
 export const User = model('User', userSchema);
 export const Installation = model('Installation', installationSchema);
 export const Repo = model('Repo', repoSchema);
 export const Analysis = model('Analysis', analysisSchema);
+export const Issue = model('Issue', issueSchema);
 
 export { mongoose };

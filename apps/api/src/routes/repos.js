@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Analysis, Repo, mongoose } from '@faultline/shared/models';
+import { Analysis, Issue, Repo, mongoose } from '@faultline/shared/models';
 import { HttpError } from '../lib/errors.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { installationIdsForUser } from '../services/installations.js';
@@ -50,6 +50,26 @@ export function toAnalysis(a) {
     startedAt: a.startedAt ?? null,
     completedAt: a.completedAt ?? null,
     createdAt: a.createdAt,
+  };
+}
+
+const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
+export function toIssue(i) {
+  return {
+    id: String(i._id),
+    source: i.source,
+    ruleId: i.ruleId ?? null,
+    file: i.file,
+    lineStart: i.lineStart,
+    lineEnd: i.lineEnd,
+    severity: i.severity,
+    category: i.category,
+    title: i.title,
+    explanation: i.explanation ?? '',
+    suggestion: i.suggestion ?? null,
+    confidence: i.confidence ?? null,
+    fingerprint: i.fingerprint,
   };
 }
 
@@ -116,8 +136,20 @@ export function reposRouter({ config }) {
     const repo = await findOwnedRepo(req.userId, analysis.repoId).catch(() => {
       throw new HttpError(404, 'Analysis not found');
     });
-    // issues (Day 3) and fixes (Day 8) are added when those models exist
-    res.json({ analysis: toAnalysis(analysis), repo: toRepo(repo), issues: [], fixes: [] });
+    const issues = await Issue.find({ analysisId: analysis._id }).limit(1000).lean();
+    issues.sort(
+      (a, b) =>
+        SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
+        a.file.localeCompare(b.file) ||
+        a.lineStart - b.lineStart,
+    );
+    // fixes are added on Day 8 when the Fix model exists
+    res.json({
+      analysis: toAnalysis(analysis),
+      repo: toRepo(repo),
+      issues: issues.map(toIssue),
+      fixes: [],
+    });
   });
 
   return router;
