@@ -50,9 +50,9 @@ class LlmTokens(BaseModel):
 
 
 class ToolRun(BaseModel):
-    """Outcome of one static tool. A failed tool does not fail the whole analysis."""
+    """Outcome of one tool or the LLM review. A failed one does not fail the whole analysis."""
 
-    name: Literal["gitleaks", "eslint", "semgrep"]
+    name: Literal["gitleaks", "eslint", "semgrep", "llm"]
     status: Literal["ok", "failed", "timeout", "skipped"]
     duration_ms: int
     findings: int = 0
