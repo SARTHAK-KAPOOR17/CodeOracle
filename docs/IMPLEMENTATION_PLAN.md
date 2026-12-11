@@ -281,8 +281,8 @@ Then manually: record a 2-min demo video (open PR → comments → risk check �
 ## Progress Log
 | Day | Status | Notes |
 |---|---|---|
-| 0 | ⬜ | |
-| 1 | ⬜ | |
+| 0 | ⬜ | Manual setup (Atlas, Gemini key, GitHub App, playground repo) — owner action |
+| 1 | 🟡 | Monorepo, service skeletons, compose, GitHub OAuth merged (PRs #6, #7, #8). Pending: manual login test with real GitHub App + Atlas credentials. |
 | 2 | ⬜ | |
 | 3 | ⬜ | |
 | 4 | ⬜ | |
