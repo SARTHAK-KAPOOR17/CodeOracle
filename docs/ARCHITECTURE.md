@@ -159,13 +159,14 @@ Alert rules in `infra/prometheus/alerts.yml`.
 NODE_ENV=development
 MONGODB_URI=
 REDIS_URL=redis://redis:6379
-INTERNAL_TOKEN=change-me
+INTERNAL_TOKEN=          # >= 32 chars, openssl rand -hex 32 (weak values are rejected)
 # api
 API_PORT=4000
 WEB_URL=http://localhost:5173
 API_URL=http://localhost:4000
-JWT_SECRET=
+JWT_SECRET=              # >= 32 chars
 COOKIE_DOMAIN=
+COOKIE_SAMESITE=lax      # none (forces Secure) when web and api are on different sites
 # github app
 GITHUB_APP_ID=
 GITHUB_APP_SLUG=

@@ -27,7 +27,8 @@ export function errorHandler(err, req, res, next) {
     status = err.status;
   }
 
-  if (status >= 500) {
+  // Unexpected 5xx: log everything, tell the client nothing. Deliberate HttpErrors (e.g. 503) keep their message.
+  if (status >= 500 && !(err instanceof HttpError)) {
     req.log?.error({ err }, 'request failed');
     return res.status(status).json({ error: 'Internal server error' });
   }
