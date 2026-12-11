@@ -1,7 +1,5 @@
-import mongoose from 'mongoose';
 import { setTimeout as sleep } from 'node:timers/promises';
-
-mongoose.set('strictQuery', true);
+import { mongoose } from '@faultline/shared/models';
 
 export function getDbState() {
   return mongoose.connection.readyState === 1 ? 'up' : 'down';

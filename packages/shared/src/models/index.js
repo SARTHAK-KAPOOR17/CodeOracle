@@ -1,0 +1,93 @@
+import mongoose from 'mongoose';
+
+mongoose.set('strictQuery', true);
+
+const { Schema } = mongoose;
+const model = (name, schema) => mongoose.models[name] ?? mongoose.model(name, schema);
+
+const userSchema = new Schema(
+  {
+    githubId: { type: Number, required: true, unique: true },
+    login: { type: String, required: true },
+    avatarUrl: String,
+    email: String,
+  },
+  { timestamps: true },
+);
+
+const installationSchema = new Schema(
+  {
+    installationId: { type: Number, required: true, unique: true },
+    accountId: { type: Number, required: true },
+    accountLogin: { type: String, required: true },
+    accountType: { type: String, enum: ['User', 'Organization'], required: true },
+    // GitHub user who installed the app (from the installation.created webhook sender).
+    installerGithubId: Number,
+    userId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
+    suspended: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+
+const repoSchema = new Schema(
+  {
+    githubRepoId: { type: Number, required: true, unique: true },
+    fullName: { type: String, required: true },
+    installationId: { type: Number, required: true, index: true },
+    defaultBranch: String,
+    isPrivate: { type: Boolean, default: false },
+    indexedAt: Date,
+    indexedSha: String,
+    active: { type: Boolean, default: true },
+  },
+  { timestamps: true },
+);
+
+export const ANALYSIS_STATUS = Object.freeze(['queued', 'running', 'completed', 'failed']);
+
+const analysisSchema = new Schema(
+  {
+    repoId: { type: Schema.Types.ObjectId, ref: 'Repo', required: true },
+    prNumber: { type: Number, required: true },
+    prTitle: String,
+    prAuthor: String,
+    prUrl: String,
+    headSha: { type: String, required: true },
+    baseSha: { type: String, required: true },
+    headRef: String,
+    status: { type: String, enum: ANALYSIS_STATUS, default: 'queued' },
+    error: String,
+    riskScore: Number,
+    riskBreakdown: {
+      hotspot: Number,
+      churn: Number,
+      testGap: Number,
+      staticSeverity: Number,
+      size: Number,
+    },
+    counts: {
+      critical: { type: Number, default: 0 },
+      high: { type: Number, default: 0 },
+      medium: { type: Number, default: 0 },
+      low: { type: Number, default: 0 },
+    },
+    summaryCommentId: Number,
+    checkRunId: Number,
+    durationMs: Number,
+    llmTokens: { input: Number, output: Number },
+    costUsd: Number,
+    startedAt: Date,
+    completedAt: Date,
+  },
+  { timestamps: true },
+);
+// Idempotency key (CLAUDE.md rule 5): one analysis per repo + PR + head commit.
+analysisSchema.index({ repoId: 1, prNumber: 1, headSha: 1 }, { unique: true });
+analysisSchema.index({ repoId: 1, createdAt: -1 });
+
+export const User = model('User', userSchema);
+export const Installation = model('Installation', installationSchema);
+export const Repo = model('Repo', repoSchema);
+export const Analysis = model('Analysis', analysisSchema);
+
+export { mongoose };

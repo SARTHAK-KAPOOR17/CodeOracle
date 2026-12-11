@@ -4,10 +4,13 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
+import { createGitHubApp } from '@faultline/shared/github';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { mongoUserRepo } from './models/User.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
+import { installRouter } from './routes/install.js';
+import { reposRouter } from './routes/repos.js';
 import { createGitHubOAuth } from './services/githubOAuth.js';
 
 const REQUEST_ID_RE = /^[\w-]{1,64}$/;
@@ -24,6 +27,13 @@ export function createApp({
     ? createGitHubOAuth({
         clientId: config.GITHUB_CLIENT_ID,
         clientSecret: config.GITHUB_CLIENT_SECRET,
+      })
+    : null,
+  githubApp = config.githubAppEnabled
+    ? createGitHubApp({
+        appId: config.GITHUB_APP_ID,
+        slug: config.GITHUB_APP_SLUG,
+        privateKeyBase64: config.GITHUB_APP_PRIVATE_KEY_BASE64,
       })
     : null,
 }) {
@@ -56,6 +66,8 @@ export function createApp({
 
   app.use('/api', healthRouter({ getDbState }));
   app.use('/api', authRouter({ config, githubOAuth, users }));
+  app.use('/api', installRouter({ config, githubApp, users }));
+  app.use('/api', reposRouter({ config }));
 
   app.use(notFound);
   app.use(errorHandler);
