@@ -1,6 +1,8 @@
 import js from '@eslint/js';
-import globals from 'globals';
 import prettier from 'eslint-config-prettier';
+import react from 'eslint-plugin-react';
+import reactHooks from 'eslint-plugin-react-hooks';
+import globals from 'globals';
 
 export default [
   {
@@ -21,6 +23,24 @@ export default [
       'no-eval': 'error',
       'no-implied-eval': 'error',
     },
+  },
+  {
+    files: ['apps/web/**/*.{js,jsx}'],
+    plugins: { react, 'react-hooks': reactHooks },
+    languageOptions: { globals: { ...globals.browser } },
+    settings: { react: { version: '18.3' } },
+    rules: {
+      ...react.configs.recommended.rules,
+      ...react.configs['jsx-runtime'].rules,
+      ...reactHooks.configs.recommended.rules,
+      'react/prop-types': 'off',
+      'react/jsx-no-target-blank': 'error',
+    },
+  },
+  {
+    // Express error handlers must declare 4 params even if `next` is unused.
+    files: ['apps/api/src/middleware/errorHandler.js'],
+    rules: { 'no-unused-vars': ['error', { args: 'none' }] },
   },
   prettier,
 ];

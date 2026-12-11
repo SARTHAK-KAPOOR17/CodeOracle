@@ -1,0 +1,33 @@
+import { createApp } from './app.js';
+import { loadConfig } from './config.js';
+import { connectMongo, disconnectMongo, getDbState } from './db.js';
+import { createLogger } from './logger.js';
+
+const bootLogger = createLogger({ level: 'info' });
+
+let config;
+try {
+  config = loadConfig();
+} catch (err) {
+  bootLogger.fatal(err.message);
+  process.exit(1);
+}
+
+const logger = createLogger({ level: config.LOG_LEVEL });
+const app = createApp({ config, logger, getDbState });
+const abort = new AbortController();
+
+const server = app.listen(config.API_PORT, () => {
+  logger.info({ port: config.API_PORT, env: config.NODE_ENV }, 'api listening');
+});
+connectMongo(config.MONGODB_URI, logger, { signal: abort.signal });
+
+async function shutdown(signal) {
+  logger.info({ signal }, 'shutting down');
+  abort.abort();
+  server.close();
+  await disconnectMongo().catch(() => {});
+  process.exit(0);
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
