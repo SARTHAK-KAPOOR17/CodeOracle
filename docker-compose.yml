@@ -1,0 +1,77 @@
+# Local development stack. MongoDB is Atlas (MONGODB_URI in .env).
+# Ports are bound to 127.0.0.1 only; analyzer and redis are not published at all.
+name: faultline
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  restart: unless-stopped
+
+services:
+  redis:
+    image: redis:7-alpine
+    # noeviction is required by BullMQ so queued jobs are never evicted.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  analyzer:
+    <<: *hardening
+    build:
+      context: services/analyzer
+    env_file: .env
+    expose:
+      - '8000'
+
+  api:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+    ports:
+      - '127.0.0.1:4000:4000'
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+      ANALYZER_URL: http://analyzer:8000
+    depends_on:
+      redis:
+        condition: service_healthy
+      analyzer:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    env_file: .env
+    ports:
+      - '127.0.0.1:5173:5173'
+    depends_on:
+      - api
+
+volumes:
+  redis-data:

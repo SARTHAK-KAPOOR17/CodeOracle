@@ -1,0 +1,43 @@
+import { describe, expect, it, vi } from 'vitest';
+import { QUEUES } from '@faultline/shared';
+import { loadConfig } from '../src/config.js';
+import { createLogger } from '../src/logger.js';
+import { withValidation } from '../src/workers.js';
+
+const logger = createLogger({ level: 'silent' });
+const SHA = 'c'.repeat(40);
+const OID = 'd'.repeat(24);
+
+describe('withValidation', () => {
+  it('passes parsed data to the processor', async () => {
+    const processor = vi.fn().mockResolvedValue('ok');
+    const data = {
+      analysisId: OID,
+      installationId: 1,
+      repoFullName: 'octo/repo',
+      prNumber: 3,
+      baseSha: SHA,
+      headSha: SHA,
+    };
+    const result = await withValidation(QUEUES.ANALYSIS, processor, logger)({ id: 'j1', data });
+    expect(result).toBe('ok');
+    expect(processor).toHaveBeenCalledWith(
+      data,
+      expect.objectContaining({ log: expect.anything() }),
+    );
+  });
+
+  it('rejects invalid job data before the processor runs', async () => {
+    const processor = vi.fn();
+    const run = withValidation(QUEUES.ANALYSIS, processor, logger);
+    await expect(run({ id: 'j2', data: { analysisId: 'x' } })).rejects.toThrow();
+    expect(processor).not.toHaveBeenCalled();
+  });
+});
+
+describe('worker loadConfig', () => {
+  it('requires a strong INTERNAL_TOKEN', () => {
+    expect(() => loadConfig({ INTERNAL_TOKEN: 'change-me' })).toThrow(/INTERNAL_TOKEN/);
+    expect(loadConfig({ INTERNAL_TOKEN: 'y'.repeat(32) }).REDIS_URL).toBe('redis://redis:6379');
+  });
+});
