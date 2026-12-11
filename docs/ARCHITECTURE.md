@@ -77,9 +77,10 @@ Atlas Vector Search index on `codechunks`: field `embedding`, `numDimensions` = 
 ## 5. Queue contracts (`packages/shared/queues.js`)
 | Queue | Job data | Options |
 |---|---|---|
-| `analysis` | `{ analysisId, installationId, repoFullName, prNumber, baseSha, headSha }` | `jobId=repoId:pr:headSha`, attempts 3, backoff exp 5s, concurrency 3 |
-| `index-repo` | `{ repoId, installationId, repoFullName, sha }` | `jobId=repoId:sha`, attempts 2, concurrency 1 |
+| `analysis` | `{ analysisId, installationId, repoFullName, prNumber, baseSha, headSha }` | `jobId=repoId-pr-headSha`, attempts 3, backoff exp 5s, concurrency 3 |
+| `index-repo` | `{ repoId, installationId, repoFullName, sha }` | `jobId=repoId-sha`, attempts 2, concurrency 1 |
 | `autofix` | `{ analysisId, issueIds, installationId, repoFullName, prNumber, headSha, headRef }` | attempts 1, concurrency 1 |
+Job ids use `-` separators because BullMQ rejects `:` in custom ids. Job data is validated with the zod schemas in `packages/shared`.
 Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` exposes them.
 
 ## 6. REST API (api, prefix `/api`)
