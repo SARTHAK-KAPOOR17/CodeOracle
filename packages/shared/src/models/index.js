@@ -76,6 +76,7 @@ const analysisSchema = new Schema(
     analyzedAt: Date,
     reviewId: Number,
     reviewPostedAt: Date,
+    rerunCount: { type: Number, default: 0 },
     summaryCommentId: Number,
     checkRunId: Number,
     durationMs: Number,
