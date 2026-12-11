@@ -11,6 +11,7 @@ import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
 import { installRouter } from './routes/install.js';
 import { reposRouter } from './routes/repos.js';
+import { webhooksRouter } from './routes/webhooks.js';
 import { createGitHubOAuth } from './services/githubOAuth.js';
 
 const REQUEST_ID_RE = /^[\w-]{1,64}$/;
@@ -22,6 +23,7 @@ export function createApp({
   config,
   logger,
   getDbState,
+  queues,
   users = mongoUserRepo,
   githubOAuth = config.githubOAuthEnabled
     ? createGitHubOAuth({
@@ -58,8 +60,8 @@ export function createApp({
   );
   app.use(cors({ origin: config.WEB_URL, credentials: true }));
 
-  // NOTE (Day 2): POST /api/webhooks/github must be mounted HERE with express.raw(),
-  // before express.json(), so the HMAC is computed over the exact raw body.
+  // Webhooks use express.raw() and must be mounted before express.json() (HMAC over raw body).
+  app.use('/api', webhooksRouter({ config, queues }));
 
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());

@@ -1,0 +1,55 @@
+import express, { Router } from 'express';
+import { HttpError } from '../lib/errors.js';
+import { verifyWebhookSignature } from '../lib/webhookSignature.js';
+import { WEBHOOK_HANDLERS } from '../services/webhookHandlers.js';
+
+const EVENT_RE = /^[a-z_]{1,64}$/;
+const DELIVERY_RE = /^[\w-]{1,64}$/;
+
+/**
+ * POST /api/webhooks/github. Must be mounted before express.json(): the HMAC is computed
+ * over the raw bytes, and the body is parsed only after the signature checks out.
+ */
+export function webhooksRouter({ config, queues, handlers = WEBHOOK_HANDLERS }) {
+  const router = Router();
+
+  router.post(
+    '/webhooks/github',
+    express.raw({ type: () => true, limit: '25mb' }),
+    async (req, res) => {
+      const secret = config.GITHUB_WEBHOOK_SECRET;
+      if (!secret) throw new HttpError(503, 'Webhooks are not configured');
+
+      if (!verifyWebhookSignature(secret, req.body, req.headers['x-hub-signature-256'])) {
+        req.log.warn('webhook rejected: invalid signature');
+        throw new HttpError(401, 'Invalid signature');
+      }
+
+      const event = String(req.headers['x-github-event'] ?? '');
+      const rawDelivery = String(req.headers['x-github-delivery'] ?? '');
+      const deliveryId = DELIVERY_RE.test(rawDelivery) ? rawDelivery : undefined;
+      if (!EVENT_RE.test(event)) throw new HttpError(400, 'Missing event header');
+
+      let payload;
+      try {
+        payload = JSON.parse(req.body.toString('utf8'));
+      } catch {
+        throw new HttpError(400, 'Invalid JSON');
+      }
+
+      const log = req.log.child({ deliveryId, event, action: payload?.action });
+      const handler = handlers[event];
+      if (!handler) {
+        log.debug('webhook event ignored');
+        return res.status(202).json({ received: true, ignored: true });
+      }
+
+      // Handler errors become 500s so GitHub marks the delivery failed and it can be redelivered.
+      const result = await handler(payload, { queues, log });
+      log.info({ result }, 'webhook processed');
+      return res.status(202).json({ received: true, ...result });
+    },
+  );
+
+  return router;
+}

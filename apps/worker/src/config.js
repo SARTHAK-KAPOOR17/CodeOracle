@@ -6,6 +6,11 @@ const schema = z.object({
   REDIS_URL: z.string().url().default('redis://redis:6379'),
   ANALYZER_URL: z.string().url().default('http://analyzer:8000'),
   INTERNAL_TOKEN: z.string().min(32, 'must be at least 32 characters (openssl rand -hex 32)'),
+  MONGODB_URI: z
+    .string()
+    .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
+  // Day 2 placeholder: simulated analysis duration.
+  PLACEHOLDER_ANALYSIS_MS: z.coerce.number().int().min(0).max(60_000).default(2000),
 });
 
 /** Validate env; empty strings count as unset and values are never echoed in errors. */
