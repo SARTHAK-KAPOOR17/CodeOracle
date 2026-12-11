@@ -5,11 +5,28 @@ import express from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
+import { mongoUserRepo } from './models/User.js';
+import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
+import { createGitHubOAuth } from './services/githubOAuth.js';
 
 const REQUEST_ID_RE = /^[\w-]{1,64}$/;
 
-export function createApp({ config, logger, getDbState }) {
+/**
+ * Build the Express app. External dependencies are injectable so tests run offline.
+ */
+export function createApp({
+  config,
+  logger,
+  getDbState,
+  users = mongoUserRepo,
+  githubOAuth = config.githubOAuthEnabled
+    ? createGitHubOAuth({
+        clientId: config.GITHUB_CLIENT_ID,
+        clientSecret: config.GITHUB_CLIENT_SECRET,
+      })
+    : null,
+}) {
   const app = express();
   app.disable('x-powered-by');
   // One proxy hop (cloudflared) in front of the API.
@@ -38,6 +55,7 @@ export function createApp({ config, logger, getDbState }) {
   app.use(cookieParser());
 
   app.use('/api', healthRouter({ getDbState }));
+  app.use('/api', authRouter({ config, githubOAuth, users }));
 
   app.use(notFound);
   app.use(errorHandler);

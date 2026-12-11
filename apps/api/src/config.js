@@ -1,18 +1,33 @@
 import { z } from 'zod';
 
-const schema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
-  API_PORT: z.coerce.number().int().positive().default(4000),
-  MONGODB_URI: z
-    .string()
-    .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
-  REDIS_URL: z.string().url().default('redis://redis:6379'),
-  WEB_URL: z.string().url().default('http://localhost:5173'),
-  API_URL: z.string().url().default('http://localhost:4000'),
-  JWT_SECRET: z.string().min(32, 'must be at least 32 characters (openssl rand -hex 32)'),
-  COOKIE_DOMAIN: z.string().optional(),
-});
+const schema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    API_PORT: z.coerce.number().int().positive().default(4000),
+    MONGODB_URI: z
+      .string()
+      .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),
+    REDIS_URL: z.string().url().default('redis://redis:6379'),
+    WEB_URL: z.string().url().default('http://localhost:5173'),
+    API_URL: z.string().url().default('http://localhost:4000'),
+    JWT_SECRET: z.string().min(32, 'must be at least 32 characters (openssl rand -hex 32)'),
+    COOKIE_DOMAIN: z.string().optional(),
+    // 'lax' when web and api share a site (app.<domain> + api.<domain>); 'none' otherwise.
+    COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+    GITHUB_CLIENT_ID: z.string().optional(),
+    GITHUB_CLIENT_SECRET: z.string().optional(),
+  })
+  .superRefine((cfg, ctx) => {
+    if (cfg.NODE_ENV === 'production') {
+      for (const key of ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET']) {
+        if (!cfg[key])
+          ctx.addIssue({ code: 'custom', path: [key], message: 'required in production' });
+      }
+    }
+  });
 
 /**
  * Parse and validate configuration from env vars. Empty strings are treated as unset.
@@ -25,5 +40,12 @@ export function loadConfig(env = process.env) {
     const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('\n  ');
     throw new Error(`Invalid environment configuration:\n  ${issues}`);
   }
-  return Object.freeze(result.data);
+  const cfg = result.data;
+  return Object.freeze({
+    ...cfg,
+    isProduction: cfg.NODE_ENV === 'production',
+    // SameSite=None is only honoured by browsers together with Secure.
+    cookieSecure: cfg.NODE_ENV === 'production' || cfg.COOKIE_SAMESITE === 'none',
+    githubOAuthEnabled: Boolean(cfg.GITHUB_CLIENT_ID && cfg.GITHUB_CLIENT_SECRET),
+  });
 }
