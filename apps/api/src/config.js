@@ -7,6 +7,8 @@ const schema = z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
     API_PORT: z.coerce.number().int().positive().default(4000),
+    // Prometheus scrapes /metrics here; keep this port off the tunnel and the internet.
+    METRICS_PORT: z.coerce.number().int().positive().default(9464),
     MONGODB_URI: z
       .string()
       .regex(/^mongodb(\+srv)?:\/\//, 'must start with mongodb:// or mongodb+srv://'),

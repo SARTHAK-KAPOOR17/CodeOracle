@@ -1,5 +1,14 @@
 import { UnrecoverableError, Worker } from 'bullmq';
 import { CONCURRENCY, parseJob } from '@faultline/shared';
+import { jobDuration, jobsTotal } from './metrics.js';
+
+/** Count a finished job and how long it ran (processedOn -> finishedOn). */
+export function recordJob(queueName, job, status) {
+  jobsTotal.inc({ queue: queueName, status });
+  if (job?.processedOn && job?.finishedOn && job.finishedOn >= job.processedOn) {
+    jobDuration.observe({ queue: queueName }, (job.finishedOn - job.processedOn) / 1000);
+  }
+}
 
 /**
  * Wrap a processor so job data is validated against the shared zod schema first.
@@ -43,8 +52,10 @@ export function startWorkers({ processors, connection, logger }) {
       concurrency: CONCURRENCY[queueName] ?? 1,
       ...(limiter && { limiter }), // BullMQ rate limit, shared by every worker process
     });
+    worker.on('completed', (job) => recordJob(queueName, job, 'completed'));
     worker.on('failed', async (job, err) => {
       const final = isFinalFailure(job, err);
+      recordJob(queueName, job, final ? 'failed_final' : 'failed');
       logger.error(
         {
           queue: queueName,

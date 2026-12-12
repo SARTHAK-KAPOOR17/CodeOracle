@@ -1,0 +1,25 @@
+# Scrapes every Faultline service on the internal Docker network. Nothing here is public.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: api
+    static_configs:
+      - targets: ['api:9464'] # METRICS_PORT, separate from the public API port
+  - job_name: worker
+    static_configs:
+      - targets: ['worker:9464']
+  - job_name: analyzer
+    metrics_path: /metrics
+    static_configs:
+      - targets: ['analyzer:8000']
+  - job_name: redis
+    static_configs:
+      - targets: ['redis-exporter:9121']
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
