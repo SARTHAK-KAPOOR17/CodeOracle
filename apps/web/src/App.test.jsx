@@ -41,7 +41,19 @@ function renderAt(path, meResponse, routes = {}) {
 }
 
 const unauthorized = json({ error: 'Not authenticated' }, 401);
-const me = json({ id: '1', login: 'octocat', avatarUrl: 'https://a/b', email: null });
+const profile = {
+  id: '1',
+  login: 'octocat',
+  avatarUrl: 'https://a/b',
+  email: null,
+  hasGitHub: true,
+  hasPassword: false,
+};
+const me = json({
+  ...profile,
+  twoFactor: { enabled: true, verified: true, recoveryCodesLeft: 10 },
+});
+const halfSignedIn = (enabled) => json({ ...profile, twoFactor: { enabled, verified: false } });
 
 const analysis = (over = {}) => ({
   id: 'a1',
@@ -94,13 +106,16 @@ describe('landing', () => {
       /Find the faultlines\s*before they break\./,
     );
     expect(screen.getByRole('heading', { name: 'How it works' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Install on GitHub/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Get started/ }).getAttribute('href')).toBe(
+      '/login?mode=signup',
+    );
+    expect(screen.getByRole('link', { name: 'Create account' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'View demo' }).getAttribute('href')).toBe('/demo');
   });
 
-  it('redirects protected pages to the landing page when logged out', async () => {
+  it('redirects protected pages to the login page when logged out', async () => {
     renderAt('/dashboard', unauthorized);
-    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Sign in to Faultline' })).toBeTruthy();
   });
 
   it('shows an error after a failed login', async () => {
@@ -310,5 +325,139 @@ describe('demo and settings', () => {
     renderAt('/settings', me);
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
     expect(screen.getByText('No public email')).toBeTruthy();
+  });
+});
+
+describe('login, sign-up and required 2FA', () => {
+  it('login page offers GitHub and email, and switches to create account', async () => {
+    renderAt('/login', unauthorized);
+    expect(await screen.findByRole('heading', { name: 'Sign in to Faultline' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Continue with GitHub/ }).getAttribute('href')).toMatch(
+      /\/api\/auth\/github$/,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Create account' }));
+    expect(screen.getByRole('heading', { name: 'Create your Faultline account' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Sign up with GitHub/ })).toBeTruthy();
+    expect(screen.getByLabelText('Password').getAttribute('autocomplete')).toBe('new-password');
+  });
+
+  it('email sign-in posts JSON and shows the server error', async () => {
+    const fetchMock = renderAt('/login', unauthorized, {
+      'POST /api/auth/login': json({ error: 'Incorrect email or password' }, 401),
+    });
+    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Incorrect email or password');
+    const call = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/api/auth/login'));
+    expect(JSON.parse(call[1].body)).toEqual({ email: 'a@b.co', password: 'secret' });
+    expect(call[1].headers['content-type']).toBe('application/json');
+  });
+
+  it('shows the field error from sign-up validation', async () => {
+    renderAt('/login?mode=signup', unauthorized, {
+      'POST /api/auth/signup': json(
+        {
+          error: 'Invalid request',
+          details: [{ path: 'password', message: 'Use at least 12 characters' }],
+        },
+        400,
+      ),
+    });
+    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Use at least 12 characters');
+  });
+
+  it('keeps half-signed-in users out of the dashboard', async () => {
+    renderAt('/dashboard', halfSignedIn(true));
+    expect(await screen.findByRole('heading', { name: 'Two-factor authentication' })).toBeTruthy();
+    cleanup();
+    renderAt('/repos', halfSignedIn(false), {
+      'POST /api/auth/2fa/setup': json({
+        secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+        otpauthUrl: 'otpauth://totp/x',
+        qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+        periodSec: 30,
+      }),
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'Set up two-factor authentication' }),
+    ).toBeTruthy();
+  });
+
+  it('setup shows the QR code, a live timer, and recovery codes after a valid code', async () => {
+    const fetchMock = renderAt('/setup-2fa', halfSignedIn(false), {
+      'POST /api/auth/2fa/setup': json({
+        secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+        otpauthUrl: 'otpauth://totp/x',
+        qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        periodSec: 30,
+      }),
+      'POST /api/auth/2fa/enable': json({
+        recoveryCodes: Array.from({ length: 10 }, (_, i) => `aaaa${i}-bbbbb`),
+      }),
+    });
+    const qr = await screen.findByRole('img', { name: /QR code/ });
+    // Rendered as an image, so markup inside the SVG can never run in the page.
+    expect(qr.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
+    expect(screen.getByText(/New code in/)).toBeTruthy();
+    expect(screen.getByText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('6-digit code'), { target: { value: '12a3456' } });
+    expect(screen.getByLabelText('6-digit code').value).toBe('123456');
+    fireEvent.click(screen.getByRole('button', { name: /Turn on two-factor/ }));
+    expect(await screen.findByRole('heading', { name: 'Save your recovery codes' })).toBeTruthy();
+    expect(screen.getByText('aaaa0-bbbbb')).toBeTruthy();
+    const proceed = screen.getByRole('button', { name: 'Continue to dashboard' });
+    expect(proceed.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(proceed.disabled).toBe(false);
+    const setupCalls = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/2fa/setup'));
+    expect(setupCalls).toHaveLength(1); // one secret per visit
+  });
+
+  it('code page verifies with a code or a recovery code', async () => {
+    const fetchMock = renderAt('/login/2fa', halfSignedIn(true), {
+      'POST /api/auth/2fa/verify': json({ error: 'That code did not work.' }, 401),
+    });
+    fireEvent.change(await screen.findByLabelText('6-digit code'), {
+      target: { value: '654321' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('That code did not work.');
+    fireEvent.click(screen.getByRole('button', { name: /Use a recovery code/ }));
+    fireEvent.change(screen.getByLabelText('Recovery code'), {
+      target: { value: 'abcde-fghij' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+    await waitFor(() => {
+      const bodies = fetchMock.mock.calls
+        .filter(([url]) => String(url).endsWith('/2fa/verify'))
+        .map(([, init]) => JSON.parse(init.body));
+      expect(bodies).toEqual([{ code: '654321' }, { recoveryCode: 'abcde-fghij' }]);
+    });
+  });
+
+  it('settings shows 2FA status and offers to connect GitHub to an email account', async () => {
+    renderAt(
+      '/settings?github=taken',
+      json({
+        ...profile,
+        hasGitHub: false,
+        hasPassword: true,
+        email: 'dev@example.com',
+        twoFactor: { enabled: true, verified: true, recoveryCodesLeft: 2 },
+      }),
+    );
+    expect(await screen.findByText(/On: authenticator app/)).toBeTruthy();
+    expect(screen.getByText(/generate new ones soon/)).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /Connect GitHub account/ }).getAttribute('href'),
+    ).toMatch(/\/api\/auth\/github\?intent=link$/);
+    expect(screen.getByText(/already connected to another Faultline account/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Connect GitHub first/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Connect repository/ })).toBeNull();
   });
 });

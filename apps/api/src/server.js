@@ -4,6 +4,7 @@ import { connectMongo, disconnectMongo, getDbState } from './db.js';
 import { createQueues } from './lib/queues.js';
 import { redisRateStore } from './lib/rateLimit.js';
 import { createLogger } from './logger.js';
+import { migrateUserIndexes } from '@faultline/shared/models';
 
 const bootLogger = createLogger({ level: 'info' });
 
@@ -29,7 +30,9 @@ const abort = new AbortController();
 const server = app.listen(config.API_PORT, () => {
   logger.info({ port: config.API_PORT, env: config.NODE_ENV }, 'api listening');
 });
-connectMongo(config.MONGODB_URI, logger, { signal: abort.signal });
+connectMongo(config.MONGODB_URI, logger, { signal: abort.signal })
+  .then(() => migrateUserIndexes())
+  .catch((err) => logger.error({ err: { message: err.message } }, 'user index migration failed'));
 
 async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');

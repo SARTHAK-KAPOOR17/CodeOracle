@@ -17,8 +17,14 @@ export async function apiFetch(path, { method = 'GET', body } = {}) {
   });
   if (res.status === 204) return null;
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? res.statusText);
+  if (!res.ok) {
+    const err = new ApiError(res.status, data?.error ?? res.statusText);
+    err.details = Array.isArray(data?.details) ? data.details : undefined;
+    throw err;
+  }
   return data;
 }
 
+/** GitHub OAuth start (sign in / create account). `link` attaches GitHub to this account. */
 export const loginUrl = `${API_URL}/api/auth/github`;
+export const linkGitHubUrl = `${API_URL}/api/auth/github?intent=link`;

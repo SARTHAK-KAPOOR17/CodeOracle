@@ -19,7 +19,8 @@ function fakeGitHubApp({ account = { id: 100, login: 'alice', type: 'User' } } =
   };
 }
 
-const sessionFor = (user) => `${SESSION_COOKIE}=${signSession(user._id, TEST_ENV.JWT_SECRET)}`;
+const sessionFor = (user) =>
+  `${SESSION_COOKIE}=${signSession(user._id, TEST_ENV.JWT_SECRET, { mfa: true })}`;
 
 beforeAll(startTestMongo, 120_000);
 afterAll(stopTestMongo);
@@ -103,7 +104,7 @@ describe('install flow', () => {
 
   it('redirects to login when there is no session', async () => {
     const res = await request(app).get('/api/install/callback?installation_id=55');
-    expect(res.headers.location).toBe('http://localhost:5173/?login=required');
+    expect(res.headers.location).toBe('http://localhost:5173/login?login=required');
   });
 
   it('returns 503 when the GitHub App is not configured', async () => {

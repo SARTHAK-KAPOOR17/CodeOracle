@@ -56,7 +56,10 @@
 
 ## 4. Data model (MongoDB, Mongoose)
 ```js
-User         { githubId, login, avatarUrl, email, createdAt }
+User         { githubId?, login, avatarUrl, email, localEmail?, passwordHash?,   // scrypt
+               totpSecret, totpPendingSecret,   // AES-256-GCM sealed
+               totpEnabledAt, totpLastStep, recoveryCodeHashes: [sha256], createdAt }
+               // partial unique indexes: githubId (numbers only), localEmail (strings only)
 Installation { installationId, accountId, accountLogin, accountType, installerGithubId,
                userId, suspended, createdAt }   // userId set only after ownership is verified
 Repo         { githubRepoId, fullName, installationId, defaultBranch, isPrivate,
@@ -103,10 +106,16 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 ## 6. REST API (api, prefix `/api`)
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/auth/github` | Redirect to GitHub OAuth |
-| GET | `/auth/github/callback` | Exchange code, upsert user, set cookie, redirect to web |
+| GET | `/auth/github` | Redirect to GitHub OAuth (sign in or create account). `?intent=link` (fully signed in): attach GitHub to the current account |
+| GET | `/auth/github/callback` | Exchange code, upsert user, set a **pending** session (2FA next), redirect to web `/auth/callback`. Link intent → `/settings?github=linked\|taken\|failed` |
+| POST | `/auth/signup` | `{ email, password }` (12–128 chars, not containing the email name) → `201 { next: 'setup' }` + pending session; `409` if the email is taken |
+| POST | `/auth/login` | `{ email, password }` → `{ next: 'setup'\|'verify' }` + pending session; `401 Incorrect email or password` (same for unknown emails) |
+| POST | `/auth/2fa/setup` | Pending or full session, 2FA not yet on → `{ secret, otpauthUrl, qrSvg, periodSec }` (new secret each call) |
+| POST | `/auth/2fa/enable` | `{ code }` → `{ recoveryCodes: [10] }` (shown once) + full session |
+| POST | `/auth/2fa/verify` | `{ code }` or `{ recoveryCode }` → `{ recoveryCodesLeft }` + full session |
+| POST | `/auth/2fa/recovery-codes` | Full session, `{ code }` → new `{ recoveryCodes }`, old ones invalid |
 | POST | `/auth/logout` | Clear cookie |
-| GET | `/me` | Current user |
+| GET | `/me` | Current user, also for pending sessions: `{ id, login, avatarUrl, email, hasGitHub, hasPassword, twoFactor: { enabled, verified, recoveryCodesLeft } }` |
 | GET | `/install/url` | GitHub App install URL |
 | GET | `/install/callback` | Post-install redirect, link installation to user |
 | GET | `/repos` | User's repos + last risk |
@@ -118,7 +127,9 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 | POST | `/webhooks/github` | Webhook receiver (raw body!) |
 | GET | `/health`, `/metrics` | Ops |
 
-Rate limits (Redis, D13): 1,500 req/15 min per IP on `/api` (not webhooks or `/health`), 30/15 min per IP on `/auth/github*`, 30 re-runs/hour per user. Webhooks: after 30 invalid signatures in 15 min an IP gets `429` for the rest of the window (valid deliveries are never counted). Auto-fix budgets: §3. Over the limit → `429` with `Retry-After`; `RateLimit-Limit`/`RateLimit-Remaining` headers on every limited response.
+**Sessions (D16):** JWT in an httpOnly cookie. After the first factor (password or GitHub) it is *pending* (`mfa: false`, 10 min) and opens only `/me` and `/auth/2fa/*`; every other route answers `401 Two-factor authentication required`. After the code it is full (`mfa: true`, 7 days). All POST auth routes require `application/json` (CSRF guard).
+
+Rate limits (Redis, D13): 1,500 req/15 min per IP on `/api` (not webhooks or `/health`), 30/15 min per IP on `/auth/github*`, 30/15 min per IP on `/auth/login` + `/auth/signup`, 10 failed passwords/15 min per email and 5 failed codes/15 min per user (these two fail closed: `503` if Redis is down), 30 re-runs/hour per user. Webhooks: after 30 invalid signatures in 15 min an IP gets `429` for the rest of the window (valid deliveries are never counted). Auto-fix budgets: §3. Over the limit → `429` with `Retry-After`; `RateLimit-Limit`/`RateLimit-Remaining` headers on every limited response.
 
 ## 7. Analyzer API (FastAPI, prefix `/v1`)
 ```python
@@ -241,6 +252,7 @@ API_PORT=4000
 WEB_URL=http://localhost:5173
 API_URL=http://localhost:4000
 JWT_SECRET=              # >= 32 chars
+TOTP_ENCRYPTION_KEY=     # optional, >= 32 chars; seals 2FA secrets (default: derived from JWT_SECRET)
 COOKIE_DOMAIN=
 COOKIE_SAMESITE=lax      # none (forces Secure) when web and api are on different sites
 # github app

@@ -7,13 +7,50 @@ const model = (name, schema) => mongoose.models[name] ?? mongoose.model(name, sc
 
 const userSchema = new Schema(
   {
-    githubId: { type: Number, required: true, unique: true },
-    login: { type: String, required: true },
+    // GitHub sign-in (optional since email accounts exist; linked later from Settings).
+    githubId: Number,
+    login: { type: String, required: true }, // GitHub login, or the email's local part
     avatarUrl: String,
-    email: String,
+    email: String, // GitHub profile email (informational, never used to sign in)
+    // Email + password sign-in.
+    localEmail: { type: String, lowercase: true, trim: true },
+    passwordHash: String,
+    // Authenticator-app 2FA (required for every user). Secrets are AES-GCM sealed.
+    totpSecret: String,
+    totpPendingSecret: String, // during enrollment, until the first code is confirmed
+    totpEnabledAt: Date,
+    totpLastStep: Number, // last accepted time step: a code works only once
+    recoveryCodeHashes: [String],
   },
   { timestamps: true },
 );
+// Partial unique indexes: users without a GitHub link or without a password are allowed.
+userSchema.index(
+  { githubId: 1 },
+  {
+    unique: true,
+    name: 'githubId_unique',
+    partialFilterExpression: { githubId: { $type: 'number' } },
+  },
+);
+userSchema.index(
+  { localEmail: 1 },
+  {
+    unique: true,
+    name: 'localEmail_unique',
+    partialFilterExpression: { localEmail: { $type: 'string' } },
+  },
+);
+
+/**
+ * Before email accounts, githubId had a plain unique index (githubId_1), which allows only one
+ * user without a GitHub id. Replace it with the partial index above. Safe to run on every start.
+ */
+export async function migrateUserIndexes() {
+  const indexes = await User.collection.indexes().catch(() => []);
+  if (indexes.some((i) => i.name === 'githubId_1')) await User.collection.dropIndex('githubId_1');
+  await User.syncIndexes();
+}
 
 const installationSchema = new Schema(
   {

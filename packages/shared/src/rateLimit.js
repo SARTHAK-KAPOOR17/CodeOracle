@@ -7,16 +7,32 @@ if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
 return { count, redis.call('TTL', KEYS[1]) }
 `;
 
+/**
+ * Reject after `ms`. The connection is shared with BullMQ, which needs
+ * maxRetriesPerRequest: null, so while Redis is down a command would wait forever. Callers
+ * decide what a failure means (the API limiter fails open, auth counters fail closed).
+ */
+function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('rate limit store timed out')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 /** Fixed-window counters in Redis, shared by every API instance. */
-export function redisRateStore(redis, prefix = 'faultline:ratelimit:') {
+export function redisRateStore(redis, { prefix = 'faultline:ratelimit:', timeoutMs = 1000 } = {}) {
   return {
     async hit(key, windowSec) {
-      const [count, ttl] = await redis.eval(HIT_SCRIPT, 1, prefix + key, windowSec);
+      const [count, ttl] = await withTimeout(
+        redis.eval(HIT_SCRIPT, 1, prefix + key, windowSec),
+        timeoutMs,
+      );
       return { count, resetSec: ttl > 0 ? ttl : windowSec };
     },
     /** Current count without spending a hit. */
     async peek(key) {
-      return Number((await redis.get(prefix + key)) ?? 0);
+      return Number((await withTimeout(redis.get(prefix + key), timeoutMs)) ?? 0);
     },
   };
 }

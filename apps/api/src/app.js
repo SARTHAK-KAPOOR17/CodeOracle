@@ -73,7 +73,7 @@ export function createApp({
   // Webhooks (HMAC-authenticated, from GitHub) and health checks are not rate limited.
   app.use('/api', rateLimit({ store: rateLimitStore, name: 'api', ...LIMITS.api }));
   app.use('/api/auth/github', rateLimit({ store: rateLimitStore, name: 'auth', ...LIMITS.auth }));
-  app.use('/api', authRouter({ config, githubOAuth, users }));
+  app.use('/api', authRouter({ config, githubOAuth, users, rateLimitStore }));
   app.use('/api', installRouter({ config, githubApp, users }));
   app.use('/api', reposRouter({ config, queues, rateLimitStore }));
   app.use('/api', statsRouter({ config }));

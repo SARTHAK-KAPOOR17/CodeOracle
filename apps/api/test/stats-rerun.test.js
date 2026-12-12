@@ -8,7 +8,8 @@ import { mongoUserRepo } from '../src/models/User.js';
 import { buildTestApp, TEST_ENV } from './helpers.js';
 
 const SHA = (c) => c.repeat(40);
-const sessionFor = (user) => `${SESSION_COOKIE}=${signSession(user._id, TEST_ENV.JWT_SECRET)}`;
+const sessionFor = (user) =>
+  `${SESSION_COOKIE}=${signSession(user._id, TEST_ENV.JWT_SECRET, { mfa: true })}`;
 
 beforeAll(startTestMongo, 120_000);
 afterAll(stopTestMongo);
