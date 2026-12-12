@@ -21,12 +21,14 @@ pull requests and one verified fix (seed it with `npm run seed:demo -w apps/api`
 
 | | |
 |---|---|
-| 🔑 **Secrets & static analysis** | Gitleaks, Semgrep and ESLint on the lines the PR changed only |
+| 🔑 **Secrets & static analysis** | Gitleaks, ESLint and Semgrep (with Faultline's own security rules) on the lines the PR changed only |
 | 🧠 **LLM review with RAG** | tree-sitter chunks of the repo in MongoDB Atlas Vector Search; callers and similar code go into the Gemini prompt; JSON-schema output validated with Pydantic, invalid items dropped |
 | 📈 **Bug Risk Score (0–100)** | hotspots, churn and test gaps from git history plus issue severity; published as a `Faultline Risk` check run |
 | 🛠 **Verified auto-fix** | the LLM proposes a one-file patch; the worker runs the repo's tests on it in a network-less, read-only, non-root container and opens a fix PR only if they pass |
 | 💬 **One review per commit** | inline comments (max 15) and one summary comment that is updated, never duplicated |
 | 🔐 **Accounts** | GitHub or email sign-in, authenticator-app 2FA required for everyone, recovery codes |
+| ⚖️ **Privacy & legal** | Privacy Policy, Terms, cookie and AI disclosures; recorded terms acceptance; self-service data download and account deletion; automatic retention limits; AI only on a no-training API tier; license checks in CI ([docs/LEGAL.md](docs/LEGAL.md)) |
+| 🎨 **Dashboard** | Light theme by default with dark and system modes, WCAG AA contrast in both, full keyboard navigation |
 | 📊 **Observability** | Prometheus metrics for every stage, 4 alert rules, a provisioned Grafana dashboard |
 | 🚀 **CI/CD** | GitHub Actions: lint, tests, Docker builds; push to `main` deploys images from GHCR to a VM behind a Cloudflare Tunnel and the dashboard to Cloudflare Pages |
 
@@ -96,7 +98,9 @@ lines. Full per-commit tables are in [`eval/results/`](eval/results).
 These runs used **static tools only** (no Gemini key), and the honest result is that static
 analysis alone catches very few real bugs: Gitleaks, ESLint and Semgrep find security and lint
 problems, while the bugs these projects later fixed were almost all logic errors. That gap is
-what the RAG + LLM review is for. Re-run with `GEMINI_API_KEY` set to measure the full pipeline. The blame heuristic is a
+what the RAG + LLM review is for. Re-run with `GEMINI_API_KEY` and `GEMINI_PAID_TIER=true` set to
+measure the full pipeline. (These runs predate Faultline's own Semgrep rules and used the Semgrep
+Registry packs, run locally for evaluation.) The blame heuristic is a
 proxy: a fix can touch lines that were fine, and "precision proxy" counts only findings on the
 buggy lines, so other findings are not necessarily wrong.
 
@@ -171,6 +175,14 @@ k6 run -e BASE_URL=http://localhost:4000 -e WEBHOOK_SECRET=... eval/k6/webhooks.
 ```
 
 Production deployment: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Legal
+
+Before running a public instance, work through the operator checklist in
+[docs/LEGAL.md](docs/LEGAL.md): fill in the operator's details in
+`apps/web/src/legal/company.js`, use a paid Gemini API key (`GEMINI_PAID_TIER=true`), accept your
+providers' data processing terms, and choose a license for this repository. Third-party licenses:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Design decisions
 

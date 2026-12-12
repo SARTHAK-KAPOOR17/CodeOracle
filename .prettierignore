@@ -7,3 +7,5 @@ package-lock.json
 *.md
 eval/results
 eval/.cache
+THIRD_PARTY_NOTICES.md
+services/analyzer/THIRD_PARTY_PYTHON.md
