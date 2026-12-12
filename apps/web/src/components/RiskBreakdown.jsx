@@ -38,7 +38,10 @@ export function ReasonText({ text }) {
     .split(/(`[^`]+`)/)
     .map((part, i) =>
       part.startsWith('`') && part.endsWith('`') && part.length > 2 ? (
-        <code key={i} className="rounded bg-zinc-800 px-1 py-0.5 text-[0.85em] text-zinc-200">
+        <code
+          key={i}
+          className="rounded bg-zinc-100 dark:bg-zinc-800 px-1 py-0.5 text-[0.85em] text-zinc-800 dark:text-zinc-200"
+        >
           {part.slice(1, -1)}
         </code>
       ) : (
@@ -58,10 +61,13 @@ export default function RiskBreakdown({ breakdown, reasons = [], history }) {
       <div className="grid gap-6 p-4 sm:p-6 md:grid-cols-2">
         <div>
           {reasons.length ? (
-            <ul className="space-y-2 text-sm text-zinc-300" aria-label="Top risk reasons">
+            <ul
+              className="space-y-2 text-sm text-zinc-700 dark:text-zinc-300"
+              aria-label="Top risk reasons"
+            >
               {reasons.map((r) => (
                 <li key={r} className="flex gap-2">
-                  <span aria-hidden className="text-zinc-600">
+                  <span aria-hidden className="text-zinc-500 dark:text-zinc-400">
                     •
                   </span>
                   <span>
@@ -71,10 +77,12 @@ export default function RiskBreakdown({ breakdown, reasons = [], history }) {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-zinc-500">Nothing in this change stands out as risky.</p>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              Nothing in this change stands out as risky.
+            </p>
           )}
           {history === 'unavailable' && (
-            <p className="mt-3 rounded-md bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
+            <p className="mt-3 rounded-md bg-amber-50 dark:bg-amber-950/50 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
               Git history could not be read, so hotspot and churn were not scored.
             </p>
           )}
@@ -86,12 +94,12 @@ export default function RiskBreakdown({ breakdown, reasons = [], history }) {
             return (
               <li key={f.key} title={f.hint}>
                 <div className="flex justify-between text-xs">
-                  <span className="text-zinc-300">{f.label}</span>
-                  <span className="tabular-nums text-zinc-500">
+                  <span className="text-zinc-700 dark:text-zinc-300">{f.label}</span>
+                  <span className="tabular-nums text-zinc-500 dark:text-zinc-400">
                     {fmt(points)} / {f.weight}
                   </span>
                 </div>
-                <div className="mt-1 h-1.5 rounded-full bg-zinc-800" aria-hidden>
+                <div className="mt-1 h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800" aria-hidden>
                   <div
                     className={`h-1.5 rounded-full ${BAR(ratio)}`}
                     style={{ width: `${ratio * 100}%` }}

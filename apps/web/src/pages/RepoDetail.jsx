@@ -21,7 +21,7 @@ export default function RepoDetail() {
     <AppShell>
       <Link
         to="/repos"
-        className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200"
+        className="inline-flex items-center gap-1 text-sm text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Repositories
       </Link>

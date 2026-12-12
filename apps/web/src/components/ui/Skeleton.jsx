@@ -1,6 +1,9 @@
 export function Skeleton({ className = '' }) {
   return (
-    <div aria-hidden="true" className={`animate-pulse rounded-md bg-zinc-800/70 ${className}`} />
+    <div
+      aria-hidden="true"
+      className={`animate-pulse rounded-md bg-zinc-100 dark:bg-zinc-800/70 ${className}`}
+    />
   );
 }
 

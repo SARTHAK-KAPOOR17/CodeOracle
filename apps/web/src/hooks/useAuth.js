@@ -11,6 +11,7 @@ export function authRedirect(user) {
   if (!user) return '/login';
   if (!user.twoFactor?.enabled) return '/setup-2fa';
   if (!user.twoFactor?.verified) return '/login/2fa';
+  if (user.terms && !user.terms.accepted) return '/accept-terms';
   return null;
 }
 

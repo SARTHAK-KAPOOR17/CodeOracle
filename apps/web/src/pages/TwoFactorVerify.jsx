@@ -49,7 +49,7 @@ export default function TwoFactorVerify() {
           onClick={() =>
             logout.mutate(undefined, { onSuccess: () => navigate('/login', { replace: true }) })
           }
-          className="text-zinc-400 hover:text-zinc-200"
+          className="text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
         >
           Sign in with a different account
         </button>
@@ -86,7 +86,7 @@ export default function TwoFactorVerify() {
           setUseRecovery((v) => !v);
           verify.reset();
         }}
-        className="mt-4 inline-flex w-full items-center justify-center gap-1.5 text-sm text-zinc-400 hover:text-zinc-200"
+        className="mt-4 inline-flex w-full items-center justify-center gap-1.5 text-sm text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
       >
         <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
         {useRecovery ? 'Use the authenticator app instead' : 'Lost your phone? Use a recovery code'}

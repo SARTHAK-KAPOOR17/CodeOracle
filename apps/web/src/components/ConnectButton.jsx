@@ -30,7 +30,7 @@ export default function ConnectButton({ className = '' }) {
         Connect repository
       </button>
       {connect.isError && (
-        <span role="alert" className="text-xs text-red-400">
+        <span role="alert" className="text-xs text-red-700 dark:text-red-400">
           Could not start the GitHub installation.
         </span>
       )}

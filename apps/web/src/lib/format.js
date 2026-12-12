@@ -40,3 +40,10 @@ export function riskLevel(score) {
 }
 
 export const shortSha = (sha) => (sha ? sha.slice(0, 7) : '');
+
+/** "12 Dec 2026" in the user's locale. */
+export function formatDate(value) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
