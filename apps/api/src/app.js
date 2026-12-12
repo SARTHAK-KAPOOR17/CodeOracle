@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { createGitHubApp } from '@faultline/shared/github';
+import { LIMITS, rateLimit } from './lib/rateLimit.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { mongoUserRepo } from './models/User.js';
 import { authRouter } from './routes/auth.js';
@@ -25,6 +26,7 @@ export function createApp({
   logger,
   getDbState,
   queues,
+  rateLimitStore = null,
   users = mongoUserRepo,
   githubOAuth = config.githubOAuthEnabled
     ? createGitHubOAuth({
@@ -68,9 +70,12 @@ export function createApp({
   app.use(cookieParser());
 
   app.use('/api', healthRouter({ getDbState }));
+  // Webhooks (HMAC-authenticated, from GitHub) and health checks are not rate limited.
+  app.use('/api', rateLimit({ store: rateLimitStore, name: 'api', ...LIMITS.api }));
+  app.use('/api/auth/github', rateLimit({ store: rateLimitStore, name: 'auth', ...LIMITS.auth }));
   app.use('/api', authRouter({ config, githubOAuth, users }));
   app.use('/api', installRouter({ config, githubApp, users }));
-  app.use('/api', reposRouter({ config, queues }));
+  app.use('/api', reposRouter({ config, queues, rateLimitStore }));
   app.use('/api', statsRouter({ config }));
 
   app.use(notFound);

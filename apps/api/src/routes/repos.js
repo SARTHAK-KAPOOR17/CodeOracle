@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Analysis, Installation, Issue, Repo, mongoose } from '@faultline/shared/models';
 import { HttpError } from '../lib/errors.js';
 import { enqueueAnalysis } from '../lib/queues.js';
+import { LIMITS, rateLimit } from '../lib/rateLimit.js';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { installationIdsForUser } from '../services/installations.js';
 
@@ -89,7 +90,7 @@ async function findOwnedRepo(userId, repoId) {
   return repo;
 }
 
-export function reposRouter({ config, queues }) {
+export function reposRouter({ config, queues, rateLimitStore = null }) {
   const router = Router();
   router.use(['/repos', '/analyses'], requireAuth(config));
 
@@ -162,7 +163,14 @@ export function reposRouter({ config, queues }) {
 
   // Re-run a finished analysis. Requires a JSON body: cross-site pages cannot send one without a
   // CORS preflight, which only WEB_URL passes (CSRF guard even with SameSite=None cookies).
-  router.post('/analyses/:id/rerun', async (req, res) => {
+  const rerunLimit = rateLimit({
+    store: rateLimitStore,
+    name: 'rerun',
+    ...LIMITS.rerun,
+    key: (req) => req.userId,
+  });
+
+  router.post('/analyses/:id/rerun', rerunLimit, async (req, res) => {
     if (!req.is('application/json')) throw new HttpError(415, 'Expected application/json');
     const id = objectId.parse(req.params.id);
     const analysis = await Analysis.findById(id).lean();
@@ -193,7 +201,7 @@ export function reposRouter({ config, queues }) {
         },
         $inc: { rerunCount: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
     if (!queued) throw new HttpError(409, 'Analysis is already queued or running');
 

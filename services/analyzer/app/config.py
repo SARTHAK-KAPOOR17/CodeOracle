@@ -25,11 +25,26 @@ class Settings(BaseSettings):
     llm_timeout_sec: float = Field(default=60.0, ge=5, le=600)
     max_diff_tokens: int = Field(default=60_000, ge=1_000, le=1_000_000)
     llm_batch_tokens: int = Field(default=20_000, ge=1_000, le=500_000)
+    # RAG (Day 6). Enabled when GEMINI_API_KEY, EMBEDDING_MODEL and MONGODB_URI are set.
+    embedding_dimensions: int = Field(default=768, ge=128, le=4096)
+    context_token_budget: int = Field(default=6_000, ge=0, le=100_000)
+    index_max_files: int = Field(default=3_000, ge=1, le=50_000)
+    index_max_chunks: int = Field(default=10_000, ge=1, le=200_000)
 
     @property
     def llm_enabled(self) -> bool:
         return bool(
             self.gemini_api_key and self.gemini_api_key.get_secret_value() and self.llm_model
+        )
+
+    @property
+    def rag_enabled(self) -> bool:
+        return bool(
+            self.gemini_api_key
+            and self.gemini_api_key.get_secret_value()
+            and self.embedding_model
+            and self.mongodb_uri
+            and self.mongodb_uri.get_secret_value()
         )
 
     @property

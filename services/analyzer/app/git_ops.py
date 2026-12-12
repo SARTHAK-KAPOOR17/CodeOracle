@@ -244,6 +244,34 @@ async def checkout(
         shutil.rmtree(workdir, ignore_errors=True)
 
 
+@asynccontextmanager
+async def checkout_commit(repo_full_name: str, token: str, sha: str) -> AsyncIterator[Path]:
+    """Shallow (depth 1) checkout of one commit, for indexing. The temp dir is always removed."""
+    workdir = tempfile.mkdtemp(prefix="faultline-index-")
+    try:
+        repo = os.path.join(workdir, "repo")
+        os.mkdir(repo)
+        await _git(["init", "--quiet"], cwd=repo, token=token)
+        await _git(
+            ["remote", "add", "origin", GITHUB_URL.format(repo=repo_full_name)],
+            cwd=repo,
+            token=token,
+        )
+        await _git(
+            ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", sha], cwd=repo, token=token
+        )
+        await _git(["checkout", "--quiet", "--detach", sha], cwd=repo, token=token)
+        yield Path(repo)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+async def tracked_files(repo: Path, token: str) -> list[str]:
+    """Paths tracked at HEAD (NUL-separated, so any file name is handled)."""
+    out = await _git(["ls-files", "-z"], cwd=str(repo), token=token)
+    return [p for p in out.split("\0") if p]
+
+
 async def changed_files(repo: Path, token: str, base_sha: str, head_sha: str) -> list[ChangedFile]:
     """Files changed by the PR (three-dot: relative to the merge base, like GitHub shows).
 

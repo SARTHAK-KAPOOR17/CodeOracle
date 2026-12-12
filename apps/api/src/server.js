@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { connectMongo, disconnectMongo, getDbState } from './db.js';
 import { createQueues } from './lib/queues.js';
+import { redisRateStore } from './lib/rateLimit.js';
 import { createLogger } from './logger.js';
 
 const bootLogger = createLogger({ level: 'info' });
@@ -16,7 +17,13 @@ try {
 
 const logger = createLogger({ level: config.LOG_LEVEL });
 const queues = createQueues(config.REDIS_URL, logger);
-const app = createApp({ config, logger, getDbState, queues });
+const app = createApp({
+  config,
+  logger,
+  getDbState,
+  queues,
+  rateLimitStore: redisRateStore(queues.connection),
+});
 const abort = new AbortController();
 
 const server = app.listen(config.API_PORT, () => {

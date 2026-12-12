@@ -36,6 +36,13 @@ describe('withValidation', () => {
 });
 
 describe('worker loadConfig', () => {
+  it('names each missing variable and says how to fix it', () => {
+    const load = () =>
+      loadConfig({ INTERNAL_TOKEN: 'x'.repeat(32), MONGODB_URI: 'mongodb://m/db' });
+    expect(load).toThrow(/GITHUB_APP_ID: required \(set it in \.env\)/);
+    expect(load).toThrow(/GITHUB_APP_PRIVATE_KEY_BASE64: required/);
+  });
+
   it('requires a strong INTERNAL_TOKEN', () => {
     expect(() => loadConfig({ INTERNAL_TOKEN: 'change-me' })).toThrow(/INTERNAL_TOKEN/);
     expect(

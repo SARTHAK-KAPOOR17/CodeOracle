@@ -2,6 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Analysis, Installation, Repo, User } from '@faultline/shared/models';
 import { clearTestMongo, startTestMongo, stopTestMongo } from '@faultline/shared/testing/mongo';
+import { LIMITS, memoryRateStore } from '../src/lib/rateLimit.js';
 import { SESSION_COOKIE, signSession } from '../src/lib/session.js';
 import { mongoUserRepo } from '../src/models/User.js';
 import { buildTestApp, TEST_ENV } from './helpers.js';
@@ -147,6 +148,20 @@ describe('POST /api/analyses/:id/rerun', () => {
   it('requires a JSON body (CSRF guard)', async () => {
     expect((await rerun(done._id, alice, { json: false })).status).toBe(415);
     expect(queues.analysis.add).not.toHaveBeenCalled();
+  });
+
+  it('limits re-runs per user (each one costs LLM tokens)', async () => {
+    app = buildTestApp({}, { users: mongoUserRepo, queues, rateLimitStore: memoryRateStore() });
+    const statuses = [];
+    for (let i = 0; i <= LIMITS.rerun.limit; i += 1) {
+      // 409 (already queued) still counts: the limit is on attempts, not successes.
+      statuses.push((await rerun(done._id, alice)).status);
+    }
+    expect(statuses[0]).toBe(202);
+    expect(statuses.at(-1)).toBe(429);
+    expect(queues.analysis.add).toHaveBeenCalledTimes(1);
+    // Another user has their own budget.
+    expect((await rerun(done._id, mallory)).status).toBe(404);
   });
 
   it('marks the analysis failed if enqueueing fails', async () => {

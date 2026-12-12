@@ -1,4 +1,4 @@
-"""PR analysis: checkout -> diff -> static tools (parallel) -> LLM review -> findings."""
+"""PR analysis: checkout -> diff -> static tools (parallel) -> related code -> LLM review."""
 
 import asyncio
 import time
@@ -11,9 +11,20 @@ from app.config import Settings
 from app.findings import dedupe, on_changed_lines
 from app.git_ops import ChangedFile, changed_files, checkout, select_analyzable
 from app.llm.client import GeminiClient, LlmClient
-from app.llm.review import review
-from app.metrics import STAGE_DURATION, STAGE_TOTAL
+from app.llm.review import RelatedFn, review
+from app.metrics import RAG_CONTEXT_ITEMS, STAGE_DURATION, STAGE_TOTAL
 from app.models import AnalyzeRequest, AnalyzeResponse, Finding, LlmTokens, ToolRun
+from app.rag.chunker import Chunk
+from app.rag.context import (
+    RelatedCode,
+    build_context,
+    changed_functions,
+    render_related,
+    trim_to_budget,
+)
+from app.rag.embed import Embedder, EmbeddingError
+from app.rag.services import build_rag
+from app.rag.store import ChunkStore
 from app.subprocess_utils import CommandTimeout
 from app.tools import ToolError, eslint, gitleaks, semgrep
 
@@ -68,12 +79,60 @@ def build_llm(settings: Settings) -> LlmClient | None:
     )
 
 
+def _skipped(name: str, reason: str) -> ToolRun:
+    return ToolRun(name=name, status="skipped", duration_ms=0, error=reason)  # type: ignore[arg-type]
+
+
+async def run_rag(
+    rag: tuple[Embedder, ChunkStore] | None,
+    req: AnalyzeRequest,
+    changed: list[Chunk],
+    settings: Settings,
+) -> tuple[ToolRun, RelatedFn | None]:
+    """Retrieve related code for the changed functions. Never fails the analysis."""
+    if rag is None:
+        return _skipped("rag", "not configured"), None
+    if req.repo_id is None:
+        return _skipped("rag", "no repo_id"), None
+    if not changed:
+        return _skipped("rag", "no changed JS/TS functions"), None
+    embedder, store = rag
+    started = time.perf_counter()
+    try:
+        related: RelatedCode = await build_context(
+            repo_id=req.repo_id,
+            changed=changed,
+            embedder=embedder,
+            store=store,
+            budget_tokens=settings.context_token_budget,
+        )
+    except EmbeddingError as err:
+        ms = _record("rag", "failed", started)
+        return ToolRun(name="rag", status="failed", duration_ms=ms, error=str(err)), None
+    except Exception as err:  # Mongo/Atlas errors: review without context rather than fail
+        log.warning("related code lookup failed", error_type=type(err).__name__)
+        ms = _record("rag", "failed", started)
+        error = f"related code lookup failed ({type(err).__name__})"
+        return ToolRun(name="rag", status="failed", duration_ms=ms, error=error), None
+    ms = _record("rag", "success", started)
+    RAG_CONTEXT_ITEMS.observe(related.items)
+    log.info("related code", functions=related.queries, items=related.items)
+
+    def for_batch(paths: list[str]) -> str:
+        items = [i for p in paths for i in related.by_file.get(p, [])]
+        return render_related(trim_to_budget(items, settings.context_token_budget))
+
+    note = None if related.items else "no related code found (repository not indexed yet?)"
+    return ToolRun(name="rag", status="ok", duration_ms=ms, error=note), for_batch
+
+
 async def run_llm(
     client: LlmClient | None,
     req: AnalyzeRequest,
     files: list[ChangedFile],
     static: list[Finding],
     settings: Settings,
+    related: RelatedFn | None = None,
 ) -> tuple[ToolRun, list[Finding], LlmTokens]:
     if client is None:
         return (
@@ -90,6 +149,7 @@ async def run_llm(
         pr_body=req.pr_body,
         max_total_tokens=settings.max_diff_tokens,
         batch_tokens=settings.llm_batch_tokens,
+        related=related,
     )
     tokens = LlmTokens(input=result.input_tokens, output=result.output_tokens)
     notes = []
@@ -122,9 +182,11 @@ async def analyze(
     settings: Settings,
     tools: dict[str, ToolFn] | None = None,
     llm: LlmClient | None = None,
+    rag: tuple[Embedder, ChunkStore] | None = None,
 ) -> AnalyzeResponse:
     tools = tools if tools is not None else build_tools(settings)
     llm = llm if llm is not None else build_llm(settings)
+    rag = rag if rag is not None else build_rag(settings)
     token = req.token.get_secret_value()
     t0 = time.perf_counter()
 
@@ -141,14 +203,20 @@ async def analyze(
         results = await asyncio.gather(
             *(run_tool(name, fn, repo, targets) for name, fn in tools.items())
         )
+        # Related code only helps the LLM review; parse the head versions while checked out.
+        changed = changed_functions(targets, repo) if llm is not None and rag is not None else []
 
     static = dedupe(on_changed_lines((f for _, fs in results for f in fs), targets))
-    llm_run, llm_findings, tokens = await run_llm(llm, req, targets, static, settings)
+    if llm is None:
+        rag_run, related = _skipped("rag", "LLM review not configured"), None
+    else:
+        rag_run, related = await run_rag(rag, req, changed, settings)
+    llm_run, llm_findings, tokens = await run_llm(llm, req, targets, static, settings, related)
 
     return AnalyzeResponse(
         findings=dedupe([*static, *llm_findings]),
         files_changed=len(files),
         llm_tokens=tokens,
         duration_ms=round((time.perf_counter() - t0) * 1000),
-        tools=[*(run for run, _ in results), llm_run],
+        tools=[*(run for run, _ in results), rag_run, llm_run],
     )

@@ -101,7 +101,13 @@ def test_analyze_returns_changed_line_findings_and_tool_status(
     assert data["risk"] is None
     assert data["files_changed"] == 1
     status = {t["name"]: t["status"] for t in data["tools"]}
-    assert status == {"eslint": "ok", "gitleaks": "failed", "semgrep": "timeout", "llm": "skipped"}
+    assert status == {
+        "eslint": "ok",
+        "gitleaks": "failed",
+        "semgrep": "timeout",
+        "rag": "skipped",
+        "llm": "skipped",
+    }
     assert GH_TOKEN not in res.text
 
 

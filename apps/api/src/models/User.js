@@ -17,7 +17,7 @@ export const mongoUserRepo = {
     const user = await User.findOneAndUpdate(
       { githubId },
       { $set: { login, avatarUrl, email } },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     ).lean();
     // An org installation may have been created before this user's first login.
     await linkPendingInstallations(user);

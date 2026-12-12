@@ -22,7 +22,7 @@ export async function upsertInstallation({
   const doc = await Installation.findOneAndUpdate(
     { installationId },
     { $set: set },
-    { upsert: true, new: true, setDefaultsOnInsert: true },
+    { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
   );
 
   if (!doc.userId) {

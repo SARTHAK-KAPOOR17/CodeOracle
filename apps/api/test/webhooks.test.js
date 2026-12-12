@@ -18,6 +18,7 @@ function fakeQueues() {
         jobIds.add(opts.jobId); // BullMQ ignores adds with an existing jobId
       }),
     },
+    indexRepo: { add: vi.fn(async () => {}) },
   };
 }
 
@@ -205,6 +206,50 @@ describe('POST /api/webhooks/github', () => {
       expect(inst.installerGithubId).toBe(100);
       expect(String(inst.userId)).toBe(String(alice._id));
       expect(await Repo.countDocuments({ installationId: 55, active: true })).toBe(1);
+
+      // New repo without an index -> one index-repo job (default branch head).
+      const repo = await Repo.findOne({ githubRepoId: 1 }).lean();
+      expect(queues.indexRepo.add).toHaveBeenCalledTimes(1);
+      const [name, data, opts] = queues.indexRepo.add.mock.calls[0];
+      expect(name).toBe('index-repo');
+      expect(data).toEqual({
+        repoId: String(repo._id),
+        installationId: 55,
+        repoFullName: 'alice/api',
+      });
+      expect(opts.jobId).toBe(`${repo._id}-latest`);
+    });
+
+    it('does not re-index repos that already have an index', async () => {
+      await Repo.create({
+        githubRepoId: 1,
+        fullName: 'alice/api',
+        installationId: 55,
+        indexedSha: 'f'.repeat(40),
+      });
+      await send(app, 'installation_repositories', {
+        action: 'added',
+        installation: { id: 55, account },
+        repositories_added: [
+          { id: 1, full_name: 'alice/api', private: false },
+          { id: 4, full_name: 'alice/fresh', private: false },
+        ],
+        sender: { id: 100 },
+      });
+      const calls = queues.indexRepo.add.mock.calls.map(([, d]) => d.repoFullName);
+      expect(calls).toEqual(['alice/fresh']);
+    });
+
+    it('still handles the event when indexing cannot be enqueued', async () => {
+      queues.indexRepo.add.mockRejectedValueOnce(new Error('redis down'));
+      const res = await send(app, 'installation_repositories', {
+        action: 'added',
+        installation: { id: 55, account },
+        repositories_added: [{ id: 5, full_name: 'alice/x', private: false }],
+        sender: { id: 100 },
+      });
+      expect(res.status).toBe(202);
+      expect(await Repo.countDocuments({ githubRepoId: 5, active: true })).toBe(1);
     });
 
     it('suspend, repositories removed and deleted update state', async () => {

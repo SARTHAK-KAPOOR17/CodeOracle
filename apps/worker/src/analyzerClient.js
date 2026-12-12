@@ -32,6 +32,16 @@ const responseSchema = z.object({
   tools: z.array(toolRun).default([]),
 });
 
+const indexResponseSchema = z.object({
+  status: z.enum(['indexed', 'skipped']),
+  chunks: z.number().int().nonnegative().default(0),
+  files: z.number().int().nonnegative().default(0),
+  skipped_files: z.number().int().nonnegative().default(0),
+  truncated: z.boolean().default(false),
+  duration_ms: z.number().nonnegative(),
+  reason: z.string().nullish(),
+});
+
 export class AnalyzerError extends Error {
   constructor(message, status) {
     super(message);
@@ -46,26 +56,44 @@ export class AnalyzerError extends Error {
 }
 
 /** HTTP client for the analyzer's /v1 API (X-Internal-Token auth). */
-export function createAnalyzerClient({ baseUrl, internalToken, timeoutMs, fetchImpl = fetch }) {
+export function createAnalyzerClient({
+  baseUrl,
+  internalToken,
+  timeoutMs,
+  indexTimeoutMs = timeoutMs,
+  fetchImpl = fetch,
+}) {
+  async function post(path, body, timeout) {
+    let res;
+    try {
+      res = await fetchImpl(new URL(path, baseUrl), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-internal-token': internalToken },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeout),
+      });
+    } catch (err) {
+      throw new AnalyzerError(`analyzer unreachable: ${err.name}`, 0);
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = typeof data?.detail === 'string' ? `: ${data.detail.slice(0, 300)}` : '';
+      throw new AnalyzerError(`analyzer returned ${res.status}${detail}`, res.status);
+    }
+    return data;
+  }
+
   return {
+    /** POST /v1/index: chunk + embed the repo at `sha` (Day 6). */
+    async index(body) {
+      const parsed = indexResponseSchema.safeParse(await post('/v1/index', body, indexTimeoutMs));
+      if (!parsed.success) throw new AnalyzerError('analyzer returned an invalid response', 502);
+      return parsed.data;
+    },
+
     /** POST /v1/analyze. Findings that fail validation are dropped and counted. */
     async analyze(body) {
-      let res;
-      try {
-        res = await fetchImpl(new URL('/v1/analyze', baseUrl), {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-internal-token': internalToken },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch (err) {
-        throw new AnalyzerError(`analyzer unreachable: ${err.name}`, 0);
-      }
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        const detail = typeof data?.detail === 'string' ? `: ${data.detail.slice(0, 300)}` : '';
-        throw new AnalyzerError(`analyzer returned ${res.status}${detail}`, res.status);
-      }
+      const data = await post('/v1/analyze', body, timeoutMs);
       const parsed = responseSchema.safeParse(data);
       if (!parsed.success) throw new AnalyzerError('analyzer returned an invalid response', 502);
 
