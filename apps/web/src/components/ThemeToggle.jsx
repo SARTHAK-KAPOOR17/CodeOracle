@@ -41,13 +41,16 @@ export default function ThemeToggle({ className = '' }) {
             data-value={value}
             tabIndex={active ? 0 : -1}
             onClick={() => setPref(value)}
-            className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
+            className={`press flex h-7 w-7 items-center justify-center rounded-full transition ${
               active
                 ? 'bg-white text-zinc-900 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-700 dark:text-white dark:ring-zinc-600'
                 : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
             }`}
           >
-            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            <Icon
+              className={`h-3.5 w-3.5 transition-transform duration-500 ${active ? 'rotate-[360deg]' : ''}`}
+              aria-hidden="true"
+            />
           </button>
         );
       })}

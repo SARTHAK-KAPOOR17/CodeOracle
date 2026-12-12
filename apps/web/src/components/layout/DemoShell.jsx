@@ -43,7 +43,7 @@ export default function DemoShell({ children }) {
           </div>
         </div>
       </header>
-      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:py-8">
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 animate-fade-up px-4 py-6 sm:py-8">
         {children}
       </main>
       <SiteFooter />

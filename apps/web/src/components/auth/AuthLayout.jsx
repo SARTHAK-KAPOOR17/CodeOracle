@@ -8,7 +8,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
     <div className="relative flex min-h-screen flex-col overflow-hidden">
       <div
         aria-hidden="true"
-        className="bg-grid pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_top,black,transparent_70%)]"
+        className="bg-grid pointer-events-none absolute inset-0 animate-fade-in [mask-image:radial-gradient(ellipse_at_top,black,transparent_70%)]"
       />
       <header className="relative mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-5 sm:px-6">
         <Link to="/" aria-label="Faultline home">
@@ -21,7 +21,7 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
         className="relative flex flex-1 items-start justify-center px-4 pb-16 pt-6 sm:pt-12"
       >
         <div className="w-full max-w-md">
-          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl shadow-zinc-900/5 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-black/30">
+          <div className="animate-scale-in rounded-2xl border border-zinc-200 bg-white p-6 shadow-xl shadow-zinc-900/5 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900/70 dark:shadow-black/30">
             <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
               {title}
             </h1>

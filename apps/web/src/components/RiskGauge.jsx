@@ -34,6 +34,8 @@ export default function RiskGauge({ score }) {
           strokeWidth="9"
           strokeLinecap="round"
           strokeDasharray={`${(value / 100) * length} ${length}`}
+          className="animate-gauge"
+          style={{ '--gauge-length': length }}
         />
       </svg>
       <span className="-mt-5 text-xl font-semibold tabular-nums">

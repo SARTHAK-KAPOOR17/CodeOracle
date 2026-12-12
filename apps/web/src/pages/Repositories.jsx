@@ -9,13 +9,15 @@ import { Skeleton } from '../components/ui/Skeleton.jsx';
 import { EmptyState, ErrorState } from '../components/ui/States.jsx';
 import { useRepos } from '../hooks/useRepos.js';
 import { timeAgo } from '../lib/format.js';
+import { stagger } from '../lib/motion.js';
 
-function RepoCard({ repo }) {
+function RepoCard({ repo, index = 0 }) {
   const last = repo.lastAnalysis;
   return (
     <Link
       to={`/repos/${repo.id}`}
-      className="group flex flex-col gap-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 transition hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900"
+      style={stagger(index, 60)}
+      className="lift group flex animate-fade-up flex-col gap-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900"
     >
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 truncate font-medium text-zinc-900 dark:text-zinc-100 group-hover:text-orange-700 dark:group-hover:text-orange-300">
@@ -93,8 +95,8 @@ export default function Repositories() {
         )}
         {repos.length > 0 && (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {repos.map((repo) => (
-              <RepoCard key={repo.id} repo={repo} />
+            {repos.map((repo, i) => (
+              <RepoCard key={repo.id} repo={repo} index={i} />
             ))}
           </div>
         )}

@@ -56,12 +56,14 @@ export default function Overview() {
         <>
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
+              index={0}
               icon={FolderGit2}
               label="Repositories"
               value={data?.repos}
               loading={isLoading}
             />
             <StatCard
+              index={1}
               icon={GitPullRequest}
               label="PRs analyzed"
               value={data?.prsAnalyzed}
@@ -69,6 +71,7 @@ export default function Overview() {
               loading={isLoading}
             />
             <StatCard
+              index={2}
               icon={Bug}
               label="Issues found"
               value={data?.issues.total}
@@ -77,6 +80,7 @@ export default function Overview() {
               {data && <SeverityBreakdown issues={data.issues} />}
             </StatCard>
             <StatCard
+              index={3}
               icon={Gauge}
               label="Average risk"
               value={data?.avgRisk ?? '—'}

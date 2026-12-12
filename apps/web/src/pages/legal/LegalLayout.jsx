@@ -103,7 +103,7 @@ export default function LegalLayout({ title, summary, children }) {
             ))}
           </ul>
         </nav>
-        <main id="main" className="min-w-0 max-w-3xl">
+        <main id="main" className="min-w-0 max-w-3xl animate-fade-up">
           {HAS_PLACEHOLDERS && (
             <p
               role="note"
