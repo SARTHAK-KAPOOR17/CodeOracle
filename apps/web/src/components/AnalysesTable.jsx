@@ -2,8 +2,15 @@ import { Link } from 'react-router-dom';
 import { RiskChip, StatusBadge } from './ui/Badges.jsx';
 import { timeAgo } from '../lib/format.js';
 
-/** PR analyses table; `showRepo` adds a repository column (Overview). */
-export default function AnalysesTable({ items, showRepo = false }) {
+/**
+ * PR analyses table; `showRepo` adds a repository column (Overview). `analysisHref` lets the
+ * public demo link to its own pages.
+ */
+export default function AnalysesTable({
+  items,
+  showRepo = false,
+  analysisHref = (a) => `/analyses/${a.id}`,
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-left text-sm">
@@ -24,7 +31,7 @@ export default function AnalysesTable({ items, showRepo = false }) {
               <td className="px-4 py-3 font-mono text-zinc-400">#{a.prNumber}</td>
               <td className="max-w-xs px-4 py-3">
                 <Link
-                  to={`/analyses/${a.id}`}
+                  to={analysisHref(a)}
                   className="block truncate font-medium text-zinc-100 hover:text-orange-300"
                 >
                   {a.prTitle ?? 'Untitled pull request'}

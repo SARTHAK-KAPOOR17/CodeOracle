@@ -11,7 +11,7 @@ const PAGE_SIZE = 20;
 const objectId = z.string().refine((v) => mongoose.isValidObjectId(v), 'invalid id');
 const pageQuery = z.object({ page: z.coerce.number().int().min(1).max(10_000).default(1) });
 
-function toRepo(repo, stats) {
+export function toRepo(repo, stats) {
   return {
     id: String(repo._id),
     fullName: repo.fullName,
@@ -64,7 +64,7 @@ export function toAnalysis(a) {
   };
 }
 
-const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+export const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
 
 export function toIssue(i) {
   return {
@@ -108,7 +108,11 @@ export function toFix(f) {
 /** Load a repo only if it belongs to one of the user's installations (else 404, never 403). */
 async function findOwnedRepo(userId, repoId) {
   const installationIds = await installationIdsForUser(userId);
-  const repo = await Repo.findOne({ _id: repoId, installationId: { $in: installationIds } }).lean();
+  const repo = await Repo.findOne({
+    _id: repoId,
+    installationId: { $in: installationIds },
+    demo: { $ne: true },
+  }).lean();
   if (!repo) throw new HttpError(404, 'Repository not found');
   return repo;
 }
@@ -119,7 +123,11 @@ export function reposRouter({ config, queues, rateLimitStore = null }) {
 
   router.get('/repos', async (req, res) => {
     const installationIds = await installationIdsForUser(req.userId);
-    const repos = await Repo.find({ installationId: { $in: installationIds }, active: true })
+    const repos = await Repo.find({
+      installationId: { $in: installationIds },
+      active: true,
+      demo: { $ne: true },
+    })
       .sort({ fullName: 1 })
       .lean();
 

@@ -12,6 +12,7 @@ import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
 import { installRouter } from './routes/install.js';
 import { reposRouter } from './routes/repos.js';
+import { demoRouter } from './routes/demo.js';
 import { statsRouter } from './routes/stats.js';
 import { webhooksRouter } from './routes/webhooks.js';
 import { createGitHubOAuth } from './services/githubOAuth.js';
@@ -78,6 +79,7 @@ export function createApp({
   app.use('/api', authRouter({ config, githubOAuth, users, rateLimitStore }));
   app.use('/api', installRouter({ config, githubApp, users }));
   app.use('/api', reposRouter({ config, queues, rateLimitStore }));
+  app.use('/api', demoRouter());
   app.use('/api', statsRouter({ config }));
 
   app.use(notFound);
