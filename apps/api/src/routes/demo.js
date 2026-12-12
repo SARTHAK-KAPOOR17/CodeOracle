@@ -52,7 +52,7 @@ export function demoRouter() {
     if (!analysis) throw new HttpError(404, 'Analysis not found');
     const [issues, fixes] = await Promise.all([
       Issue.find({ analysisId: analysis._id }).limit(1000).lean(),
-      Fix.find({ analysisId: analysis._id }).sort({ createdAt: 1 }).lean(),
+      Fix.find({ analysisId: analysis._id }).sort({ createdAt: 1, _id: 1 }).lean(),
     ]);
     issues.sort(
       (a, b) =>
