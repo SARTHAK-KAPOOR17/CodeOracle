@@ -10,6 +10,10 @@ RepoFullName = Annotated[
     str, StringConstraints(pattern=r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$", max_length=140)
 ]
 
+# GitHub installation tokens. They are no longer 40 characters: current ones are ~380, and
+# GitHub reserves the right to make them longer, so allow generous headroom.
+GitHubToken = Annotated[SecretStr, Field(min_length=1, max_length=4096)]
+
 Severity = Literal["critical", "high", "medium", "low"]
 Category = Literal["bug", "security", "performance", "error-handling", "logic", "secret", "lint"]
 Source = Literal["gitleaks", "eslint", "semgrep", "llm"]
@@ -38,7 +42,7 @@ class AnalyzeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     repo_full_name: RepoFullName
-    token: SecretStr = Field(min_length=1, max_length=255)
+    token: GitHubToken
     base_sha: Sha
     head_sha: Sha
     pr_title: str | None = Field(default=None, max_length=1024)
@@ -67,7 +71,7 @@ class IndexRequest(BaseModel):
 
     repo_id: ObjectIdStr
     repo_full_name: RepoFullName
-    token: SecretStr = Field(min_length=1, max_length=255)
+    token: GitHubToken
     sha: Sha
 
 
@@ -134,7 +138,7 @@ class FixRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     repo_full_name: RepoFullName
-    token: SecretStr = Field(min_length=1, max_length=255)
+    token: GitHubToken
     head_sha: Sha
     issues: list[FixIssue] = Field(min_length=1, max_length=3)
 
