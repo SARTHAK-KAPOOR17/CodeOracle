@@ -1,0 +1,640 @@
+{
+  "meta": {
+    "repo": "expressjs/express",
+    "mode": "static tools only",
+    "window": 0,
+    "fix_commits_scanned": 3000,
+    "fix_commits_matched": 201,
+    "finished_at": "2026-12-12 10:13 UTC"
+  },
+  "summary": {
+    "commits_evaluated": 25,
+    "bugs_flagged": 2,
+    "flag_rate": 0.08,
+    "findings_total": 144,
+    "findings_on_bug_lines": 2,
+    "precision_proxy": 0.014,
+    "avg_analysis_ms": 5783,
+    "p95_analysis_ms": 6898,
+    "hits_by_source": {
+      "eslint": 2
+    },
+    "errors": 0,
+    "skipped": {
+      "introduced by a root or merge commit": 1,
+      "no source lines changed": 21,
+      "same introducing commit": 5
+    }
+  },
+  "cases": [
+    {
+      "fix_sha": "9a34acf03cb818ff3f8bc40e44176e277a25cbb9",
+      "fix_subject": "fix(res.send): preserve ETag generation with Transfer-Encoding (#7459)",
+      "introducing_sha": "18e5985b8a9d5e8423db0a9121f22bdaecd5b120",
+      "file": "lib/response.js",
+      "bug_lines": [
+        165,
+        166,
+        168
+      ],
+      "findings": 2,
+      "hits": [],
+      "duration_ms": 7141,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "18e5985b8a9d5e8423db0a9121f22bdaecd5b120",
+      "fix_subject": "fix(res.send): add Content-Length header only if Transfer-Encoding is not present (#4893)",
+      "introducing_sha": "c21226aa7c6ad61311c2b190fe63f2a7cd027b42",
+      "file": "lib/response.js",
+      "bug_lines": [
+        141
+      ],
+      "findings": 19,
+      "hits": [],
+      "duration_ms": 5359,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "6cd404eb28ff861180f435b3015f8d0c8c0b44d4",
+      "fix_subject": "fix: enhance req.acceptsCharsets method (#6088)",
+      "introducing_sha": "cec0c06a70c874298761282984573475293c0071",
+      "file": "lib/request.js",
+      "bug_lines": [
+        137,
+        138,
+        139
+      ],
+      "findings": 1,
+      "hits": [],
+      "duration_ms": 5549,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "41113599afb01040436dba993f06cacbdb8f8e13",
+      "fix_subject": "fix(refactor): prefix built-in node module imports",
+      "introducing_sha": "667ed6fcf563f6cba7effd7b72fc7dcd0e8a25e7",
+      "file": "lib/proto.js",
+      "bug_lines": [
+        500,
+        501
+      ],
+      "findings": 12,
+      "hits": [],
+      "duration_ms": 5159,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "c70197ad33057e88565bd7bde6454f9225ead6cc",
+      "fix_subject": "fix(buffer): use node:buffer instead of safe-buffer (#6071)",
+      "introducing_sha": "12c37124689380837b24a7ed962432596237b440",
+      "file": "lib/response.js",
+      "bug_lines": [
+        15
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5551,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "54271f69b511fea198471e6ff3400ab805d6b553",
+      "fix_subject": "fix: don't render redirect values in anchor href",
+      "introducing_sha": "980d881e3b023db079de60477a2588a91f046ca5",
+      "file": "lib/response.js",
+      "bug_lines": [
+        963
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5241,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "0b746953c4bd8e377123527db11f9cd866e39f94",
+      "fix_subject": "Improved fix for open redirect allow list bypass",
+      "introducing_sha": "0867302ddbde0e9463d0564fea5861feb708c2dd",
+      "file": "lib/response.js",
+      "bug_lines": [
+        37,
+        915,
+        916,
+        917,
+        918,
+        919,
+        920,
+        921,
+        922,
+        923,
+        924,
+        925,
+        926,
+        927,
+        928,
+        929,
+        930,
+        933
+      ],
+      "findings": 3,
+      "hits": [
+        {
+          "source": "eslint",
+          "rule_id": "no-unused-vars",
+          "severity": "medium",
+          "title": "'e' is defined but never used.",
+          "line_start": 926,
+          "line_end": 926
+        }
+      ],
+      "duration_ms": 6498,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": true
+    },
+    {
+      "fix_sha": "a003cfab034fbadb1c78ae337ee8ab389adda217",
+      "fix_subject": "Allow passing non-strings to res.location with new encoding handling checks fixes #5554 #5555",
+      "introducing_sha": "bb53b20d4c72548b03af97742bbef4ca15a4801c",
+      "file": "lib/response.js",
+      "bug_lines": [
+        837
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5817,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "74beeac0718c928b4ba249aba3652c52fbe32ca8",
+      "fix_subject": "Fix routing requests without method",
+      "introducing_sha": "9302acc5e449768b3ca2b03701d5379d86453af5",
+      "file": "lib/router/route.js",
+      "bug_lines": [
+        63
+      ],
+      "findings": 1,
+      "hits": [],
+      "duration_ms": 5994,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "7ec5dd2b3c5e7379f68086dae72859f5573c8b9b",
+      "fix_subject": "Fix regression routing a large stack in a single route",
+      "introducing_sha": "f41d09a3cf0592b65a1359495b65d3d7cf949c50",
+      "file": "lib/router/route.js",
+      "bug_lines": [
+        130,
+        131,
+        132,
+        133,
+        134,
+        135,
+        140
+      ],
+      "findings": 46,
+      "hits": [],
+      "duration_ms": 5159,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "631ada0c645dc84c6df8788f5a7eb2b8100acea5",
+      "fix_subject": "Fix hanging on large stack of sync routes",
+      "introducing_sha": "76e8bfa1dcb7b29389c55d55d2072491edbccd91",
+      "file": "lib/router/index.js",
+      "bug_lines": [
+        221,
+        225,
+        228
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5050,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "f275e87dff1aaef86080e6931888de4968585fd8",
+      "fix_subject": "Fix handling of undefined when \"json escape\" is enabled",
+      "introducing_sha": "715401478516c39ea9b2f855d4109d7d6e1131e0",
+      "file": "lib/response.js",
+      "bug_lines": [
+        1121
+      ],
+      "findings": 6,
+      "hits": [],
+      "duration_ms": 6037,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "9dd0e7afdb6d022e18add1e009c4e3a66258c1fa",
+      "fix_subject": "Fix handling of undefined in res.jsonp",
+      "introducing_sha": "b2382a73365ecf1d411b7bf57e589bc6ccc073c7",
+      "file": "lib/response.js",
+      "bug_lines": [
+        287,
+        288,
+        289,
+        290
+      ],
+      "findings": 2,
+      "hits": [],
+      "duration_ms": 5508,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "a1dbb113779c45a10f56a910de1bc5f7e750eaea",
+      "fix_subject": "Fix res.jsonp(obj, status) deprecation message",
+      "introducing_sha": "a6caa267bd1948f014885d6fe8463cd7d1b7af77",
+      "file": "lib/response.js",
+      "bug_lines": [
+        217
+      ],
+      "findings": 24,
+      "hits": [],
+      "duration_ms": 5423,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "3d10279826f59bf68e28995ce423f7bc4d2f11cf",
+      "fix_subject": "Fix issue where \"Request aborted\" may be logged in res.sendfile",
+      "introducing_sha": "4b26bbde2d34e3cc6f03300c36130618546263ad",
+      "file": "lib/response.js",
+      "bug_lines": [
+        471
+      ],
+      "findings": 4,
+      "hits": [],
+      "duration_ms": 6284,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "f3fa758af9664526ee18c58764590e48f559e6ae",
+      "fix_subject": "Fix JSDoc for Router constructor",
+      "introducing_sha": "c0c1975da6998d7b638b09e271f711841250dde4",
+      "file": "lib/router/index.js",
+      "bug_lines": [
+        32
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5386,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "b7817ab1b0bbadabe79fc88819c8338838ead707",
+      "fix_subject": "Fix TypeError in res.send when given Buffer and ETag header set",
+      "introducing_sha": "48940e61202be07677659b3b9d87c967fc4e8bdc",
+      "file": "lib/response.js",
+      "bug_lines": [
+        180,
+        183,
+        188,
+        189,
+        190
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 6108,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "2e1284beb6210444932d050b9d31d3908afb7591",
+      "fix_subject": "Fix Windows absolute path check using forward slashes",
+      "introducing_sha": "b69b7605b07b41273acc931d25ab585377bcd107",
+      "file": "lib/utils.js",
+      "bug_lines": [
+        70
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 6430,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "e5ec966b2f068e935ea1b33374fac133dd06cdc8",
+      "fix_subject": "Fix param definition is jsdoc for app.render",
+      "introducing_sha": "294bc8c1d770f6fce9b6ad4286a847772a0af356",
+      "file": "lib/application.js",
+      "bug_lines": [
+        553
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5578,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "11a77a3fffb0476a460c4e68536ce20f5b3c542f",
+      "fix_subject": "Fix inner numeric indices incorrectly altering parent req.params",
+      "introducing_sha": "fd35351594b71cb61c9c5803efdf0e7d23d0afc7",
+      "file": "lib/router/index.js",
+      "bug_lines": [
+        482
+      ],
+      "findings": 15,
+      "hits": [],
+      "duration_ms": 6135,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "3b3e1fc38a8e2763679fc11ff07aed1617946867",
+      "fix_subject": "Fix hiding platform issues with decodeURIComponent",
+      "introducing_sha": "10618ced22dadde1f7be262252483962ed8bd1b9",
+      "file": "lib/router/layer.js",
+      "bug_lines": [
+        65,
+        68,
+        75,
+        76,
+        77
+      ],
+      "findings": 1,
+      "hits": [
+        {
+          "source": "eslint",
+          "rule_id": "no-unused-vars",
+          "severity": "medium",
+          "title": "'e' is defined but never used.",
+          "line_start": 75,
+          "line_end": 75
+        }
+      ],
+      "duration_ms": 4793,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": true
+    },
+    {
+      "fix_sha": "8da51e3acc0520f67daa92309e294a72a6256726",
+      "fix_subject": "Fix issue where next('route') in app.param would incorrectly skip values",
+      "introducing_sha": "6775658ed5cbac13f2d24c89e23ed967ad6a66ba",
+      "file": "lib/router/index.js",
+      "bug_lines": [
+        323
+      ],
+      "findings": 4,
+      "hits": [],
+      "duration_ms": 6710,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "7e0afa826816bea6fe048691fdb66bacdc517351",
+      "fix_subject": "Fix regression where \"Request aborted\" is logged using res.sendFile",
+      "introducing_sha": "b326ae89df48faac64f22be0eca0a86c87b203ee",
+      "file": "lib/response.js",
+      "bug_lines": [
+        402
+      ],
+      "findings": 4,
+      "hits": [],
+      "duration_ms": 6898,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "dbc61fc19186b693329895c6be51f32d262da6ea",
+      "fix_subject": "Fix wrong code on aborted connections from res.sendFile",
+      "introducing_sha": "5312a990b920d5ce1313fafaebcac2d440146c16",
+      "file": "lib/response.js",
+      "bug_lines": [
+        918
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 4864,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "31cb541b881d40cb0a16de2aab3799785a138357",
+      "fix_subject": "Fix constructing application with non-configurable prototype properties",
+      "introducing_sha": "718e68ffae3875c9d294471a1e1683fffc2e28e0",
+      "file": "lib/express.js",
+      "bug_lines": [
+        36
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5891,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    }
+  ]
+}

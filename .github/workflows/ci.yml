@@ -51,6 +51,9 @@ jobs:
       - run: ruff check .
       - run: ruff format --check .
       - run: pytest -q
+      - name: Eval script tests
+        run: pytest -q -p no:cacheprovider ../../eval/tests
+      - run: ruff check ../../eval && ruff format --check ../../eval
 
   docker:
     name: Docker build (${{ matrix.image }})
