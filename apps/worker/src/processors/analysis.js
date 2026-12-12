@@ -8,7 +8,7 @@ import {
 } from '../github/checks.js';
 import { postReview, upsertSummary } from '../github/comments.js';
 import { detailsUrlFor as summaryDetailsUrl, summaryBody } from '../github/summary.js';
-import { riskScore as riskScoreMetric } from '../metrics.js';
+import { llmCostUsd, riskScore as riskScoreMetric } from '../metrics.js';
 import { pickFixable } from './autofix.js';
 
 const MAX_ERROR_LENGTH = 500;
@@ -153,6 +153,8 @@ export function createAnalysisProcessor({
     }));
     const risk = toStoredRisk(result.risk);
     if (risk) riskScoreMetric.observe(risk.riskScore);
+    const costUsd = estimateCost(result.llm_tokens, pricing);
+    if (typeof costUsd === 'number') llmCostUsd.inc(costUsd);
     await Analysis.updateOne(
       { _id: analysis._id },
       {
@@ -160,7 +162,7 @@ export function createAnalysisProcessor({
           ...risk,
           counts: countBySeverity(result.findings),
           llmTokens: result.llm_tokens,
-          costUsd: estimateCost(result.llm_tokens, pricing),
+          costUsd,
           tools,
           analyzedAt: new Date(),
         },

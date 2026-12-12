@@ -1,0 +1,39 @@
+groups:
+  - name: faultline
+    rules:
+      - alert: QueueBacklog
+        expr: sum by (queue) (faultline_queue_depth{state="waiting"}) > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Queue {{ $labels.queue }} has {{ $value }} waiting jobs'
+          description: 'More than 50 jobs waiting for 5 minutes: workers are down, stuck or too few.'
+
+      - alert: LLMErrorRate
+        expr: |
+          sum(rate(faultline_llm_errors_total[5m]))
+            / clamp_min(sum(rate(faultline_llm_requests_total[5m])), 1e-9) > 0.10
+          and sum(rate(faultline_llm_requests_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'LLM error rate is {{ $value | humanizePercentage }}'
+          description: 'More than 10% of Gemini calls failed over 5 minutes (quota, outage or bad key).'
+
+      - alert: ServiceDown
+        expr: up{job=~"api|worker|analyzer|redis"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.job }} is not reachable by Prometheus'
+
+      - alert: JobFailures
+        expr: sum by (queue) (increase(faultline_jobs_total{status="failed_final"}[15m])) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $value }} {{ $labels.queue }} jobs failed for good in 15 minutes'

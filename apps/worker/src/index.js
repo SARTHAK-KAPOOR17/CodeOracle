@@ -13,6 +13,7 @@ import { createAnalysisProcessor } from './processors/analysis.js';
 import { createAutofixProcessor } from './processors/autofix.js';
 import { createIndexRepoProcessor } from './processors/indexRepo.js';
 import { createSandboxRunner } from './sandbox/runner.js';
+import { startMetricsServer, watchQueueDepth } from './metrics.js';
 import { startWorkers } from './workers.js';
 
 const bootLogger = createLogger();
@@ -100,12 +101,19 @@ if (config.AUTOFIX_ENABLED) {
 
 await connection.ping();
 const workers = startWorkers({ processors, connection, logger });
+const metricsServer = startMetricsServer(config.METRICS_PORT, logger);
+// Depth of every queue, including ones this process only produces to.
+const watched = Object.keys(processors).map((name) => new Queue(name, { connection }));
+const stopWatching = watchQueueDepth(watched, { log: logger });
 logger.info({ queues: Object.keys(processors) }, 'worker ready');
 
 async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
+  stopWatching();
+  metricsServer.close();
   await Promise.allSettled([
     ...workers.map((w) => w.close()),
+    ...watched.map((q) => q.close()),
     indexQueue.close(),
     autofixQueue?.close(),
   ]);

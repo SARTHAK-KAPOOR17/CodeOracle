@@ -10,7 +10,7 @@ from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel
 
-from app.metrics import LLM_ERRORS, LLM_TOKENS
+from app.metrics import LLM_ERRORS, LLM_REQUESTS, LLM_TOKENS
 
 log = structlog.get_logger()
 
@@ -87,6 +87,7 @@ class GeminiClient:
                 code = getattr(err, "code", None)
                 reason = "timeout" if isinstance(err, TimeoutError) else f"http_{code}"
                 LLM_ERRORS.labels(reason=reason).inc()
+                LLM_REQUESTS.labels(model=self.model, status="error").inc()
                 retryable = isinstance(err, TimeoutError) or code in RETRYABLE_CODES
                 if not retryable or attempt > self.max_retries:
                     raise LlmError(f"LLM request failed ({reason})") from err
@@ -94,6 +95,7 @@ class GeminiClient:
                 log.warning("llm retry", reason=reason, attempt=attempt, delay_sec=round(delay, 2))
                 await asyncio.sleep(delay)
                 continue
+            LLM_REQUESTS.labels(model=self.model, status="ok").inc()
             LLM_TOKENS.labels(direction="input", model=self.model).inc(result.input_tokens)
             LLM_TOKENS.labels(direction="output", model=self.model).inc(result.output_tokens)
             return result

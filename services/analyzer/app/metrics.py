@@ -14,6 +14,8 @@ STAGE_TOTAL = Counter(
 
 LLM_TOKENS = Counter("faultline_llm_tokens_total", "LLM tokens used", ["direction", "model"])
 LLM_ERRORS = Counter("faultline_llm_errors_total", "LLM call failures", ["reason"])
+# Every LLM call attempt (retries included): the denominator of the LLM error-rate alert.
+LLM_REQUESTS = Counter("faultline_llm_requests_total", "LLM call attempts", ["model", "status"])
 
 EMBEDDINGS = Counter("faultline_embeddings_total", "Texts embedded", ["task"])
 EMBEDDING_ERRORS = Counter(

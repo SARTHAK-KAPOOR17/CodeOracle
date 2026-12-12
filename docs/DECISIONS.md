@@ -90,3 +90,13 @@ The weights and caps are ARCHITECTURE §8. Choices the formula leaves open:
 - **QR code** rendered server-side as SVG with `qrcode` (no runtime dependencies, audit clean) and shown in an `<img>` data URL, so markup inside it can never run in the page.
 - **Not built yet (needs an email provider, which the stack does not have):** email verification and "forgot password". Until then a user who forgets the password signs in with GitHub if connected; there is no self-service reset.
 
+
+### D17. Monitoring and deployment (Day 9)
+- **Metrics are never public.** api and worker serve `/metrics` from a second HTTP server on `METRICS_PORT` (9464), not on the API port the tunnel routes, so request counts, route names and queue sizes cannot be read from the internet. The analyzer serves `/metrics` on its own port, which is internal only. Prometheus has no published port in production; Grafana is reachable only through the tunnel, with an admin password and (recommended) a Cloudflare Access policy.
+- **Bounded labels.** HTTP metrics use the matched route pattern relative to `/api` (`/analyses/:id`), never the raw URL; unmatched requests share one `unmatched` label. Webhook `event` comes only from signed deliveries.
+- **LLM error rate needs a denominator,** so the analyzer counts every LLM call attempt (`faultline_llm_requests_total`, retries included) next to the existing error counter. `LLMErrorRate` = errors / attempts over 5 min, and only fires when there was traffic.
+- **Cost is an estimate** from token counts and `LLM_*_USD_PER_MTOK`; with no prices set the cost panel stays at 0.
+- **No alert notifications yet.** Alerts are visible in Prometheus and Grafana; email/Slack routing (Alertmanager) is left out to keep the VM small.
+- **Deploys ship only green builds.** `deploy.yml` runs the whole CI workflow first. Images are tagged with the commit sha and `latest`; the VM checks out that commit (compose and monitoring config) and runs exactly `IMAGE_TAG=<sha>`, so a deploy is reproducible and rolls back by sha. `up --wait` fails the job if a healthcheck does not pass.
+- **SSH host key is pinned** with `VM_KNOWN_HOSTS`; without it the job falls back to trust-on-first-use and warns. The deploy key is dedicated, and the job runs in a `production` environment so reviewers can be required.
+- **The VM publishes no ports.** cloudflared dials out; only `api.<domain>` and `grafana.<domain>` are routed. SSH (22) is the only inbound port, for the deploy job.

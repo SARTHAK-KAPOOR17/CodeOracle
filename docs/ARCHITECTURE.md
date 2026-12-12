@@ -226,18 +226,28 @@ Rules: only report lines inside the diff; drop `confidence < 0.6`; dedupe by `fi
 ## 9. Observability
 | Metric | Type | Labels | Service |
 |---|---|---|---|
-| `faultline_webhooks_total` | counter | event, status | api |
+| `faultline_webhooks_total` | counter | event, status (processed, ignored, error, invalid_signature, rate_limited) | api |
 | `faultline_http_request_duration_seconds` | histogram | route, method, code | api |
 | `faultline_jobs_total` | counter | queue, status | worker |
 | `faultline_job_duration_seconds` | histogram | queue | worker |
-| `faultline_queue_depth` | gauge | queue, state | worker |
-| `faultline_stage_duration_seconds` | histogram | stage (clone, gitleaks, eslint, semgrep, rag, llm, risk) | analyzer |
+| `faultline_queue_depth` | gauge | queue, state (waiting, active, delayed, failed, completed); refreshed every 15 s | worker |
+| `faultline_llm_cost_usd_total` | counter | — (estimate; needs `LLM_*_USD_PER_MTOK`) | worker |
+| `faultline_stage_duration_seconds` | histogram | stage (clone, diff, gitleaks, eslint, semgrep, rag, llm, risk, index, fix) | analyzer |
+| `faultline_stage_total` | counter | stage, status | analyzer |
+| `faultline_llm_requests_total` | counter | model, status (ok, error); every attempt, retries included | analyzer |
+| `faultline_analyzer_http_request_duration_seconds` | histogram | handler, method, status (prometheus-fastapi-instrumentator) | analyzer |
 | `faultline_llm_tokens_total` | counter | direction, model | analyzer |
 | `faultline_llm_errors_total` | counter | reason | analyzer |
 | `faultline_fixes_total` | counter | result (verified, failed, skipped) | worker |
 | `faultline_fixes_generated_total` | counter | result (ok, invalid, skipped, failed) | analyzer |
 | `faultline_risk_score` | histogram | — | worker |
-Alert rules in `infra/prometheus/alerts.yml`.
+Plus the default process metrics (`process_*`, `nodejs_*`, `python_*`) and Redis via `redis-exporter`.
+
+**Where they are served.** api and worker expose `GET /metrics` on `METRICS_PORT` (9464), a separate HTTP server that is never published or routed through the tunnel (the worker's also has `GET /health` for its container healthcheck). The analyzer serves `/metrics` on its own port, which is internal only. Prometheus scrapes all of them every 15 s (`infra/prometheus/prometheus.yml`). HTTP `route` labels are the matched Express route pattern relative to `/api` (`/analyses/:id`), never the raw URL, so ids cannot inflate label counts.
+
+**Alerts** (`infra/prometheus/alerts.yml`): `QueueBacklog` (> 50 waiting jobs in a queue for 5 min), `LLMErrorRate` (> 10 % of LLM calls failing for 5 min), `ServiceDown` (a scrape target down 2 min), `JobFailures` (> 5 jobs failed for good in 15 min). They show in Prometheus and Grafana; no notification channel is configured.
+
+**Dashboard**: Grafana is provisioned with the Prometheus datasource and `infra/grafana/provisioning/dashboards/faultline.json` (services up, webhooks/min, queue depth, job duration p50/p95, analyzer stage p95, LLM tokens, requests and cost, fix success rate, risk score distribution, error rate).
 
 ## 10. Environment variables (`.env.example`)
 ```
@@ -253,6 +263,7 @@ WEB_URL=http://localhost:5173
 API_URL=http://localhost:4000
 JWT_SECRET=              # >= 32 chars
 TOTP_ENCRYPTION_KEY=     # optional, >= 32 chars; seals 2FA secrets (default: derived from JWT_SECRET)
+METRICS_PORT=9464        # api and worker /metrics; internal only
 COOKIE_DOMAIN=
 COOKIE_SAMESITE=lax      # none (forces Secure) when web and api are on different sites
 # github app
@@ -293,11 +304,19 @@ AUTOFIX_MAX_PER_REPO_PER_DAY=10    # rate limits (Redis, 24 h windows)
 AUTOFIX_MAX_PER_INSTALLATION_PER_DAY=30
 AUTOFIX_JOBS_PER_MINUTE=4          # BullMQ limiter on the autofix queue
 DOCKER_HOST=tcp://docker-proxy:2375  # set by docker-compose (socket proxy, D15)
+# monitoring
+GRAFANA_ADMIN_PASSWORD=            # Grafana "admin" login
+# production only (docker-compose.prod.yml)
+GHCR_OWNER=                        # lowercase GitHub owner of the GHCR images
+TUNNEL_TOKEN=                      # Cloudflare Tunnel token
+GRAFANA_URL=                       # https://grafana.<domain>
 ```
 
 ## 11. Deployment
 - **web** → Cloudflare Pages (build `apps/web`, env `VITE_API_URL`).
 - **backend** (api, worker, analyzer, redis, prometheus, grafana) → one VM (Oracle Cloud free tier / EC2) using `docker-compose.prod.yml`, images from GHCR.
+- **CI** (`.github/workflows/ci.yml`, every PR and push to main): JS lint, format check, tests, web build and `npm audit`; Python ruff and pytest; Docker build of api, worker and analyzer.
+- **Deploy** (`.github/workflows/deploy.yml`, push to main): runs CI, then pushes `ghcr.io/<owner>/faultline-{api,worker,analyzer}` tagged with the commit sha and `latest`, SSHes to the VM to check out that commit and `docker compose pull && up -d --wait` with `IMAGE_TAG=<sha>`, and deploys the web build to Cloudflare Pages. Step by step: `docs/DEPLOYMENT.md`.
 - **cloudflared** container exposes `api.<domain>` (api) and `grafana.<domain>`; analyzer and redis stay private.
 - Use one custom domain on Cloudflare (`app.<domain>` + `api.<domain>`) so auth cookies are same-site. Without a custom domain, set cookie `SameSite=None; Secure`.
 - GitHub App webhook URL → `https://api.<domain>/api/webhooks/github`. Local dev: `cloudflared tunnel --url http://localhost:4000` or smee.io.
