@@ -24,12 +24,30 @@ const toolRun = z.object({
   error: z.string().nullish(),
 });
 
+const riskSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  level: z.enum(['low', 'medium', 'high']),
+  factors: z
+    .array(
+      z.object({
+        name: z.enum(['hotspot', 'churn', 'test_gap', 'static_severity', 'size']),
+        weight: z.number().int().positive(),
+        signal: z.number().min(0).max(1),
+        points: z.number().min(0),
+      }),
+    )
+    .max(5),
+  reasons: z.array(z.string().max(500)).max(3),
+  history: z.enum(['ok', 'unavailable', 'not_needed']),
+});
+
 const responseSchema = z.object({
   findings: z.array(z.unknown()),
   files_changed: z.number().int().nonnegative(),
   llm_tokens: z.object({ input: z.number(), output: z.number() }).default({ input: 0, output: 0 }),
   duration_ms: z.number().nonnegative(),
   tools: z.array(toolRun).default([]),
+  risk: z.unknown().optional(), // validated on its own: a bad score must not drop the findings
 });
 
 const indexResponseSchema = z.object({
@@ -104,7 +122,8 @@ export function createAnalyzerClient({
         if (f.success) findings.push(f.data);
         else dropped += 1;
       }
-      return { ...parsed.data, findings, dropped };
+      const risk = riskSchema.safeParse(parsed.data.risk);
+      return { ...parsed.data, findings, dropped, risk: risk.success ? risk.data : null };
     },
   };
 }
