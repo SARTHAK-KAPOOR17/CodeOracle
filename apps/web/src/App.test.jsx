@@ -316,9 +316,63 @@ describe('analysis detail', () => {
 });
 
 describe('demo and settings', () => {
-  it('shows the demo placeholder without login', () => {
-    renderAt('/demo', unauthorized);
-    expect(screen.getByText('The live demo is on its way')).toBeTruthy();
+  const demoRepo = { id: 'd1', fullName: 'faultline-demo/shop-api', isPrivate: false, avgRisk: 48 };
+  const demo = json({
+    repo: demoRepo,
+    items: [
+      analysis({ id: 'da1', prUrl: null, prTitle: 'Order totals: support bundle discounts' }),
+    ],
+    stats: { analyses: 5, issues: 7, fixesVerified: 1, avgRisk: 48 },
+  });
+
+  it('shows the seeded demo without login, labelled as demo data', async () => {
+    const fetchMock = renderAt('/demo', unauthorized, { '/api/demo': demo });
+    expect(await screen.findByRole('heading', { name: 'faultline-demo/shop-api' })).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toContain('Demo data');
+    expect(screen.getByText('Verified fixes')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Order totals: support bundle discounts' });
+    expect(link.getAttribute('href')).toBe('/demo/analyses/da1');
+    // Public page: it never asks who is signed in.
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/api/me'))).toBe(false);
+  });
+
+  it('shows a demo analysis with its verified fix and no re-run button', async () => {
+    renderAt('/demo/analyses/da1', unauthorized, {
+      '/api/demo/analyses/da1': json({
+        analysis: analysis({ id: 'da1', prUrl: null }),
+        repo: demoRepo,
+        issues: [],
+        fixes: [
+          {
+            id: 'f1',
+            status: 'verified',
+            title: 'Loop reads one element past the end',
+            file: 'src/orders/total.js',
+            patch: '--- a/x\n+++ b/x\n-  i <= n\n+  i < n',
+            explanation: 'Stop at the last index.',
+            testLogTail: 'Tests  15 passed (15)',
+            branch: 'faultline/fix-41-a1b2c3d',
+            prUrl: null,
+            durationMs: 71400,
+          },
+        ],
+      }),
+    });
+    expect(await screen.findByText('Verified: tests pass')).toBeTruthy();
+    const added = screen.getByText('+ i < n', { normalizer: (t) => t.replace(/\s+/g, ' ') });
+    expect(added.className).toContain('emerald');
+    expect(screen.getByText('faultline/fix-41-a1b2c3d')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /faultline-demo\/shop-api/ }).getAttribute('href'),
+    ).toBe('/demo');
+    expect(screen.queryByRole('button', { name: /Re-run/ })).toBeNull();
+  });
+
+  it('says when the demo is not set up', async () => {
+    renderAt('/demo', unauthorized, {
+      '/api/demo': json({ error: 'The demo is not set up' }, 404),
+    });
+    expect(await screen.findByText('The demo is not available right now.')).toBeTruthy();
   });
 
   it('shows the account on the settings page', async () => {

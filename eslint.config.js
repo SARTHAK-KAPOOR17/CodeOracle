@@ -6,7 +6,14 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['**/node_modules/**', '**/dist/**', '**/build/**', '**/coverage/**', 'services/**'],
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/build/**',
+      '**/coverage/**',
+      'services/**',
+      'eval/.cache/**',
+    ],
   },
   js.configs.recommended,
   {
@@ -35,6 +42,13 @@ export default [
       ...reactHooks.configs.recommended.rules,
       'react/prop-types': 'off',
       'react/jsx-no-target-blank': 'error',
+    },
+  },
+  {
+    // k6 scripts run in k6's runtime, not Node.
+    files: ['eval/k6/**/*.js'],
+    languageOptions: {
+      globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly' },
     },
   },
   {

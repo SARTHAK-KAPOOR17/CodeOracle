@@ -5,3 +5,5 @@ coverage
 services
 package-lock.json
 *.md
+eval/results
+eval/.cache

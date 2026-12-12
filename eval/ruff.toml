@@ -1,0 +1,5 @@
+# Same rules as the analyzer; tests may use assert.
+extend = "../services/analyzer/pyproject.toml"
+
+[lint.per-file-ignores]
+"tests/**" = ["S101"]

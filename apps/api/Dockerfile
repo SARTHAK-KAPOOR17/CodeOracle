@@ -20,6 +20,7 @@ WORKDIR /app
 COPY --from=deps /app /app
 COPY packages/shared/src packages/shared/src
 COPY apps/api/src apps/api/src
+COPY apps/api/scripts apps/api/scripts
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=3s --retries=5 \

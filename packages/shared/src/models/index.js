@@ -77,6 +77,9 @@ const repoSchema = new Schema(
     indexedSha: String,
     indexedChunks: Number,
     active: { type: Boolean, default: true },
+    // Seeded sample repo for the public /demo page (F4.6). Never owned by a user or an
+    // installation (installationId 0, githubRepoId 0), so it never shows up in anyone's list.
+    demo: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

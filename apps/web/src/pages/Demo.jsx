@@ -1,32 +1,86 @@
-import { ArrowLeft, Sparkles } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import Logo from '../components/Logo.jsx';
+import { Bug, GitPullRequest, Gauge, ShieldCheck } from 'lucide-react';
+import AnalysesTable from '../components/AnalysesTable.jsx';
+import DemoShell from '../components/layout/DemoShell.jsx';
+import { RiskChip, VisibilityBadge } from '../components/ui/Badges.jsx';
+import Card, { CardHeader } from '../components/ui/Card.jsx';
+import { Skeleton, SkeletonRows } from '../components/ui/Skeleton.jsx';
+import StatCard from '../components/ui/StatCard.jsx';
+import { ErrorState } from '../components/ui/States.jsx';
+import { useDemo } from '../hooks/useDemo.js';
+import { ApiError } from '../lib/api.js';
 
-/** Placeholder until demo mode (F4.6: seeded sample repo, no login) is built. */
+/** Public demo (F4.6): a seeded sample repository, read-only, no login. */
 export default function Demo() {
+  const { data, isLoading, error, refetch } = useDemo();
+  const notSetUp = error instanceof ApiError && error.status === 404;
+
   return (
-    <div className="mx-auto flex min-h-screen max-w-xl flex-col items-center justify-center gap-5 px-4 text-center">
-      <Logo />
-      <Sparkles className="h-8 w-8 text-orange-400" aria-hidden="true" />
-      <h1 className="text-2xl font-semibold">The live demo is on its way</h1>
-      <p className="text-zinc-400">
-        A read-only demo with a sample repository is coming soon. Until then, sign in with GitHub
-        and install the app on a test repository to see Faultline review a real pull request.
-      </p>
-      <div className="flex flex-wrap justify-center gap-3">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-4 py-2 text-sm hover:bg-zinc-900"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
-        </Link>
-        <Link
-          to="/login"
-          className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-orange-400"
-        >
-          Sign in
-        </Link>
+    <DemoShell>
+      <div className="flex flex-wrap items-center gap-3">
+        {data ? (
+          <>
+            <h1 className="text-2xl font-semibold tracking-tight">{data.repo.fullName}</h1>
+            <VisibilityBadge isPrivate={data.repo.isPrivate} />
+            <RiskChip score={data.repo.avgRisk} />
+          </>
+        ) : isLoading ? (
+          <Skeleton className="h-8 w-64" />
+        ) : (
+          <h1 className="text-2xl font-semibold tracking-tight">Demo</h1>
+        )}
       </div>
-    </div>
+      <p className="mt-1 text-sm text-zinc-400">
+        What Faultline shows for each pull request: a risk score from git history, issues on the
+        changed lines, and fixes verified by running the tests.
+      </p>
+
+      {error ? (
+        <Card className="mt-6">
+          <ErrorState
+            title={notSetUp ? 'The demo is not available right now.' : 'Could not load the demo.'}
+            onRetry={notSetUp ? undefined : refetch}
+          />
+        </Card>
+      ) : (
+        <>
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              icon={GitPullRequest}
+              label="Pull requests analyzed"
+              value={data?.stats.analyses}
+              loading={isLoading}
+            />
+            <StatCard
+              icon={Bug}
+              label="Issues found"
+              value={data?.stats.issues}
+              loading={isLoading}
+            />
+            <StatCard
+              icon={Gauge}
+              label="Average risk"
+              value={data?.stats.avgRisk ?? '—'}
+              hint="0–100, from bug history, churn, test gaps"
+              loading={isLoading}
+            />
+            <StatCard
+              icon={ShieldCheck}
+              label="Verified fixes"
+              value={data?.stats.fixesVerified}
+              hint="tests passed in an isolated sandbox"
+              loading={isLoading}
+            />
+          </div>
+
+          <Card className="mt-6">
+            <CardHeader title="Pull requests" />
+            {isLoading && <SkeletonRows label="Loading analyses" />}
+            {data && (
+              <AnalysesTable items={data.items} analysisHref={(a) => `/demo/analyses/${a.id}`} />
+            )}
+          </Card>
+        </>
+      )}
+    </DemoShell>
   );
 }

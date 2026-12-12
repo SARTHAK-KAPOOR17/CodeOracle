@@ -1,0 +1,708 @@
+{
+  "meta": {
+    "repo": "axios/axios",
+    "mode": "static tools only",
+    "window": 0,
+    "fix_commits_scanned": 3000,
+    "fix_commits_matched": 383,
+    "finished_at": "2026-12-12 10:22 UTC"
+  },
+  "summary": {
+    "commits_evaluated": 25,
+    "bugs_flagged": 0,
+    "flag_rate": 0.0,
+    "findings_total": 596,
+    "findings_on_bug_lines": 0,
+    "precision_proxy": 0.0,
+    "avg_analysis_ms": 8494,
+    "p95_analysis_ms": 17869,
+    "hits_by_source": {},
+    "errors": 0,
+    "skipped": {
+      "no source lines changed": 2,
+      "same introducing commit": 9
+    }
+  },
+  "cases": [
+    {
+      "fix_sha": "26fd9fd43a0c8690341a4254abcd60649c27e9c2",
+      "fix_subject": "fix(fetch): send native FormData as multipart/form-data in Node.js (#11351)",
+      "introducing_sha": "62f62816608823e1b152b27d3209092adc77b454",
+      "file": "lib/adapters/fetch.js",
+      "bug_lines": [
+        224,
+        225,
+        226,
+        227,
+        228,
+        229,
+        230,
+        231,
+        232,
+        233,
+        234
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5198,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "2df7452a703afd1a8e006e95966948391ebe0259",
+      "fix_subject": "fix: send a Blob or File body's type as Content-Type in the fetch and XHR adapters (#11532)",
+      "introducing_sha": "ab77a40e1cf73e76092588b89a3a0acd899bd5bc",
+      "file": "lib/core/dispatchRequest.js",
+      "bug_lines": [
+        45
+      ],
+      "findings": 23,
+      "hits": [],
+      "duration_ms": 7991,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "7c281d8f7a054a5a1527a50cbe444e217599274a",
+      "fix_subject": "fix: port recent v0.x fixes to v1.x (#11517)",
+      "introducing_sha": "e943f6c54581deb983f065b05b9af757ebb0ca5d",
+      "file": "rollup.config.js",
+      "bug_lines": [
+        62,
+        63,
+        64,
+        65
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5781,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "c0d4c900515a55bd1e258eee16adb25c404d56ed",
+      "fix_subject": "fix(http): reject negative timeouts instead of crashing the process (#11246)",
+      "introducing_sha": "ef3711d1b3a3c1eb4f11dc43e8db38e9c5342448",
+      "file": "lib/adapters/http.js",
+      "bug_lines": [
+        578,
+        579,
+        580,
+        581,
+        582,
+        583,
+        584,
+        585,
+        586,
+        588,
+        589,
+        590,
+        591,
+        597,
+        598
+      ],
+      "findings": 390,
+      "hits": [],
+      "duration_ms": 11781,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "85ffbafab1a3f4385b6a4118692a6995ce71d9d8",
+      "fix_subject": "fix(fetch): cancel ReadableStream body after response stream capability probe (#11241)",
+      "introducing_sha": "7a8bea2b652a5f541832f4e0772fa24926b2688d",
+      "file": "lib/adapters/fetch.js",
+      "bug_lines": [
+        81
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 4474,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "530adb0aa507a927a8c7efc1e129c9561e546bf5",
+      "fix_subject": "fix(core): reject nullish url in getUri like dispatched requests (#11453)",
+      "introducing_sha": "bd3401f1c5f9a9922c68f1d42f7ebdc03a4b9533",
+      "file": "lib/core/dispatchRequest.js",
+      "bug_lines": [
+        8,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        137
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5298,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "b628e2fcc3d26408bf9148f04dfd57391c1ffd52",
+      "fix_subject": "fix(headers): register the Content-Encoding shortcuts and declare the Accept-Encoding ones (#11436)",
+      "introducing_sha": "c44d2f2316ad289b38997657248ba10de11deb6c",
+      "file": "index.d.ts",
+      "bug_lines": [
+        68,
+        69
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 4533,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "6f5950a920153b0da89be0acee7f24bf095fd1d5",
+      "fix_subject": "fix(types): accept config in getAdapter (#11404)",
+      "introducing_sha": "c7a76ddbf277db864ee6cfb4ef17b8a08ffbe3f5",
+      "file": "index.d.ts",
+      "bug_lines": [
+        670
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 4786,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "4417c7e2e485375905f028ed642b8cad86a39d38",
+      "fix_subject": "fix(core): measure response duration with performance.now() (#11411)",
+      "introducing_sha": "e5195ecf405cf791b7ad2715156d6bc98b5f3928",
+      "file": "lib/core/dispatchRequest.js",
+      "bug_lines": [
+        29,
+        31,
+        32,
+        33,
+        35,
+        39,
+        40,
+        69,
+        75,
+        97
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5082,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "8d415e6af9cd50a8ae27331a53b4aaf9f7e24612",
+      "fix_subject": "fix(headers): bind matcher callbacks to the headers instance (#11216)",
+      "introducing_sha": "bdf493cf8b84eb3e3440e72d5725ba0f138e0451",
+      "file": "lib/core/AxiosHeaders.js",
+      "bug_lines": [
+        35
+      ],
+      "findings": 156,
+      "hits": [],
+      "duration_ms": 9036,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "b16dd7787807f7f15e5fb1a3e39b7d190c312b2e",
+      "fix_subject": "fix(xhr): remove progress event listeners on request completion (#11225)",
+      "introducing_sha": "e3c76fc9bdd03aa4d98afaf211df943e2031453f",
+      "file": "lib/adapters/xhr.js",
+      "bug_lines": [
+        25,
+        26
+      ],
+      "findings": 2,
+      "hits": [],
+      "duration_ms": 8323,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "43968f294eaf79dabf0fcc2c05fd9add6a4faf12",
+      "fix_subject": "fix(http2): stop reusing sessions after GOAWAY (#11210)",
+      "introducing_sha": "315ec44489cafeec509409fb6b0c0a6a88d56dc8",
+      "file": "lib/helpers/Http2Sessions.js",
+      "bug_lines": [
+        95
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5908,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "b0842e8d40362b1d31decb6c1728b15fff6d3a5f",
+      "fix_subject": "fix(xhr): avoid main-thread jank from cookie reads (#11166)",
+      "introducing_sha": "f4a334e17c3031970a5cb614551d057948f7d09f",
+      "file": "lib/adapters/xhr.js",
+      "bug_lines": [
+        67,
+        75,
+        77,
+        78,
+        95
+      ],
+      "findings": 1,
+      "hits": [],
+      "duration_ms": 5170,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "ac90a5f24ddb30faa67399c0f408550b1bf6b2e2",
+      "fix_subject": "fix(http): apply https.globalAgent TLS options to proxy tunnels (#11178)",
+      "introducing_sha": "3dec28f94ce29d396d5f2d9718805b47428dc7ab",
+      "file": "lib/adapters/http.js",
+      "bug_lines": [
+        115,
+        116,
+        117,
+        118,
+        119,
+        120,
+        121,
+        122
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 17246,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "fe2fbf8c9322ad6d83ca820771e85e2cad0f23c6",
+      "fix_subject": "fix(AxiosError): inline the wrapped error stack for cause-unaware tooling (#11142)",
+      "introducing_sha": "c4303eeb601d3d5914a0f425cc7539616fdc7ea7",
+      "file": "lib/core/Axios.js",
+      "bug_lines": [
+        71
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 4655,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "a07c81a53c18684f72c5a47a5fc970c11797314f",
+      "fix_subject": "fix(interceptors): restore numeric-string interceptor IDs (#11139)",
+      "introducing_sha": "712e02373f1c5ac72fdf5da16f04838338ba817e",
+      "file": "lib/core/InterceptorManager.js",
+      "bug_lines": [
+        90,
+        93
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 5159,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "2b169bbb0cf67e6539e4cec222ced5ac8a923e00",
+      "fix_subject": "fix(http): decode percent-encoded Base64 data URLs (#11294)",
+      "introducing_sha": "05acca21c888e44e2125d4813be3311d32f72483",
+      "file": "lib/helpers/estimateDataURLDecodedBytes.js",
+      "bug_lines": [
+        5,
+        159
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 17733,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "28e9b84ac59c034260c1927f4a0b7c022b6b0071",
+      "fix_subject": "fix: normalize parsed protocols to lowercase (#11163)",
+      "introducing_sha": "6576f5753e26444d8d04b0a7c0b4d9d0a83bdaa0",
+      "file": "lib/helpers/estimateDataURLDecodedBytes.js",
+      "bug_lines": [
+        166
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 4654,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "6576f5753e26444d8d04b0a7c0b4d9d0a83bdaa0",
+      "fix_subject": "fix(fromDataURI): accept case-insensitive base64 tokens (#11138)",
+      "introducing_sha": "2498c233438eb72c9a9ee8540ded19c6ef4224fa",
+      "file": "lib/helpers/estimateDataURLDecodedBytes.js",
+      "bug_lines": [
+        166,
+        168
+      ],
+      "findings": 5,
+      "hits": [],
+      "duration_ms": 7032,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "c4303eeb601d3d5914a0f425cc7539616fdc7ea7",
+      "fix_subject": "fix(core): preserve short reconstructed request stacks (#11132)",
+      "introducing_sha": "363185461b90b1b78845dc8a99a1f103d9b122a1",
+      "file": "lib/core/Axios.js",
+      "bug_lines": [
+        66,
+        67,
+        69
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 12363,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "2498c233438eb72c9a9ee8540ded19c6ef4224fa",
+      "fix_subject": "fix: align request handling across runtimes (v1.x) (#11242)",
+      "introducing_sha": "32fc489632377d214db55bfa4e2c48486a7d7ce2",
+      "file": "lib/adapters/http.js",
+      "bug_lines": [
+        891,
+        892,
+        893,
+        894,
+        895,
+        913,
+        1301,
+        1302,
+        1303,
+        1304,
+        1306
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 17869,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "fbe2e8260c86961ff2319da8450f170ca4ae3866",
+      "fix_subject": "fix(types): expose the response default marker type (#11125)",
+      "introducing_sha": "3077e62097726d22ba30f1cb847d7a07050e339a",
+      "file": "index.d.ts",
+      "bug_lines": [
+        569
+      ],
+      "findings": 0,
+      "hits": [],
+      "duration_ms": 4728,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "f8df2e2429a2e6bf6e34161e57d04feb62ed1573",
+      "fix_subject": "fix(fetch): apply the default cache mode only where the runtime accepts it (#11194)",
+      "introducing_sha": "d19040bda7a8be2f82c3c6e1a5bc03917daee39a",
+      "file": "lib/adapters/fetch.js",
+      "bug_lines": [
+        463
+      ],
+      "findings": 3,
+      "hits": [],
+      "duration_ms": 18636,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "e8147e6ae25a74793e48b4e00e2f98bc303f5b29",
+      "fix_subject": "fix(http): stop per-socket error listener from retaining the installing request's context (memory leak) (#11091)",
+      "introducing_sha": "4709a48fa2717ba97f43f5432d48ca4e26c2d326",
+      "file": "lib/adapters/http.js",
+      "bug_lines": [
+        951,
+        952,
+        953,
+        954,
+        955,
+        957,
+        958,
+        959,
+        960,
+        962
+      ],
+      "findings": 3,
+      "hits": [],
+      "duration_ms": 14361,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    },
+    {
+      "fix_sha": "712e02373f1c5ac72fdf5da16f04838338ba817e",
+      "fix_subject": "fix(interceptors): trim trailing ejected handlers (#11087)",
+      "introducing_sha": "9e3830cf9229325240df60b5e6a6d70076645102",
+      "file": "lib/helpers/InterceptorManager.js",
+      "bug_lines": [
+        16,
+        20,
+        29,
+        30,
+        44,
+        45,
+        47
+      ],
+      "findings": 13,
+      "hits": [],
+      "duration_ms": 4544,
+      "tools": {
+        "gitleaks": "ok",
+        "eslint": "ok",
+        "semgrep": "ok",
+        "rag": "skipped",
+        "llm": "skipped",
+        "risk": "ok"
+      },
+      "error": null,
+      "flagged": false
+    }
+  ]
+}

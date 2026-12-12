@@ -63,7 +63,8 @@ User         { githubId?, login, avatarUrl, email, localEmail?, passwordHash?,  
 Installation { installationId, accountId, accountLogin, accountType, installerGithubId,
                userId, suspended, createdAt }   // userId set only after ownership is verified
 Repo         { githubRepoId, fullName, installationId, defaultBranch, isPrivate,
-               indexedAt, indexedSha, indexedChunks, active, createdAt }
+               indexedAt, indexedSha, indexedChunks, active, demo, createdAt }
+               # demo: the seeded /demo repo (installationId 0, githubRepoId 0), never in a user list
 Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, headRef, fromFork,
                status: 'queued'|'running'|'completed'|'failed', error,
                riskScore, riskBreakdown: { hotspot, churn, testGap, staticSeverity, size },  // points
@@ -123,9 +124,10 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 | GET | `/analyses/:id` | Analysis (incl. `riskScore`, `riskBreakdown` in points, `riskReasons`, `riskHistory`) + issues + fixes |
 | POST | `/analyses/:id/rerun` | Re-enqueue a `completed`/`failed` analysis → 202 `{ analysis }`. Needs a JSON body (415 otherwise, CSRF guard); 409 if queued/running or repo inactive; 404 if not the user's. Clears `analyzedAt` so the analyzer + LLM run again; keeps `reviewPostedAt`/`reviewId` (same head SHA, so no second inline review) and `summaryCommentId` (the summary is updated in place). Job id `repoId-prNumber-headSha-rerun-N` |
 | GET | `/stats/overview` | `{ repos, analyses, prsAnalyzed, completed, failed, avgRisk, issues{critical,high,medium,low,total}, llm{inputTokens,outputTokens,costUsd}, riskOverTime[{date,analyses,avgRisk}] (30 days, UTC), recent[] }` for the user's active repos. Fix success rate is added with auto-fix (Day 8) |
-| GET | `/demo/*` | Read-only demo data (no auth) |
+| GET | `/demo` | Public, no session (F4.6): the seeded demo repo (`Repo.demo: true`) → `{ repo, items[], stats{analyses, issues, fixesVerified, avgRisk} }`; `404 The demo is not set up` until `npm run seed:demo -w apps/api` |
+| GET | `/demo/analyses/:id` | Public: one demo analysis, same shape as `/analyses/:id`; any analysis outside the demo repo is a `404` |
 | POST | `/webhooks/github` | Webhook receiver (raw body!) |
-| GET | `/health`, `/metrics` | Ops |
+| GET | `/health` | Ops (metrics are on `METRICS_PORT`, §9) |
 
 **Sessions (D16):** JWT in an httpOnly cookie. After the first factor (password or GitHub) it is *pending* (`mfa: false`, 10 min) and opens only `/me` and `/auth/2fa/*`; every other route answers `401 Two-factor authentication required`. After the code it is full (`mfa: true`, 7 days). All POST auth routes require `application/json` (CSRF guard).
 

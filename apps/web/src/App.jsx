@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import AnalysisDetail from './pages/AnalysisDetail.jsx';
 import Demo from './pages/Demo.jsx';
+import DemoAnalysis from './pages/DemoAnalysis.jsx';
 import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
 import LoginCallback from './pages/LoginCallback.jsx';
@@ -19,6 +20,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/demo" element={<Demo />} />
+      <Route path="/demo/analyses/:id" element={<DemoAnalysis />} />
       <Route path="/login" element={<Login />} />
       <Route path="/login/2fa" element={<TwoFactorVerify />} />
       <Route path="/setup-2fa" element={<TwoFactorSetup />} />
