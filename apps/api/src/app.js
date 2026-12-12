@@ -7,6 +7,7 @@ import { pinoHttp } from 'pino-http';
 import { createGitHubApp } from '@faultline/shared/github';
 import { LIMITS, rateLimit } from './lib/rateLimit.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
+import { requireTerms } from './middleware/requireTerms.js';
 import { mongoUserRepo } from './models/User.js';
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
@@ -76,7 +77,12 @@ export function createApp({
   // Webhooks (HMAC-authenticated, from GitHub) and health checks are not rate limited.
   app.use('/api', rateLimit({ store: rateLimitStore, name: 'api', ...LIMITS.api }));
   app.use('/api/auth/github', rateLimit({ store: rateLimitStore, name: 'auth', ...LIMITS.auth }));
-  app.use('/api', authRouter({ config, githubOAuth, users, rateLimitStore }));
+  app.use('/api', authRouter({ config, githubOAuth, githubApp, users, rateLimitStore }));
+  // The dashboard API needs the current terms accepted (the routers below also check auth).
+  app.use(
+    ['/api/repos', '/api/analyses', '/api/stats', '/api/install/url'],
+    requireTerms(config, users),
+  );
   app.use('/api', installRouter({ config, githubApp, users }));
   app.use('/api', reposRouter({ config, queues, rateLimitStore }));
   app.use('/api', demoRouter());

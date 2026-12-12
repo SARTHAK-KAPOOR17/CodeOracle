@@ -22,6 +22,8 @@ export function formatFixPrBody({ issue, explanation, logTail, prNumber, details
   const lines = [
     `Automated fix for an issue Faultline found in #${prNumber}.`,
     '',
+    '> 🤖 **AI-generated change.** This code was written by an AI model. Passing tests do not prove it is correct: review it like any other contribution.',
+    '',
     `**${issue.severity} · ${oneLine(issue.title, 300)}**`,
     `\`${String(issue.file).replace(/`/g, "'")}:${issue.lineStart}\``,
   ];

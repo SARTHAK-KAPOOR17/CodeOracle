@@ -69,7 +69,7 @@ export async function syncRepos(installationId, repos, { replace = false } = {})
       repos.map((r) => ({
         updateOne: {
           filter: { githubRepoId: r.id },
-          update: { $set: repoFields(installationId, r) },
+          update: { $set: repoFields(installationId, r), $unset: { deactivatedAt: 1 } },
           upsert: true,
         },
       })),
@@ -77,21 +77,24 @@ export async function syncRepos(installationId, repos, { replace = false } = {})
   }
   if (replace) {
     await Repo.updateMany(
-      { installationId, githubRepoId: { $nin: repos.map((r) => r.id) } },
-      { $set: { active: false } },
+      { installationId, githubRepoId: { $nin: repos.map((r) => r.id) }, active: true },
+      { $set: { active: false, deactivatedAt: new Date() } },
     );
   }
 }
 
 export async function deactivateRepos(installationId, githubRepoIds) {
   await Repo.updateMany(
-    { installationId, githubRepoId: { $in: githubRepoIds } },
-    { $set: { active: false } },
+    { installationId, githubRepoId: { $in: githubRepoIds }, active: true },
+    { $set: { active: false, deactivatedAt: new Date() } },
   );
 }
 
 export async function removeInstallation(installationId) {
-  await Repo.updateMany({ installationId }, { $set: { active: false } });
+  await Repo.updateMany(
+    { installationId, active: true },
+    { $set: { active: false, deactivatedAt: new Date() } },
+  );
   await Installation.deleteOne({ installationId });
 }
 

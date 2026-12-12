@@ -40,6 +40,19 @@ export function createGitHubApp({ appId, privateKeyBase64, slug, OctokitImpl = O
       return data;
     },
 
+    /** Uninstall the App from an account (account deletion). 404 = already uninstalled. */
+    async deleteInstallation(installationId) {
+      try {
+        await app.octokit.request('DELETE /app/installations/{installation_id}', {
+          installation_id: Number(installationId),
+        });
+        return 'deleted';
+      } catch (err) {
+        if (err?.status === 404) return 'not_found';
+        throw err;
+      }
+    },
+
     async listInstallationRepos(installationId) {
       const octokit = await app.getInstallationOctokit(Number(installationId));
       return octokit.paginate('GET /installation/repositories', { per_page: 100 });

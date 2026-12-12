@@ -7,7 +7,6 @@ const githubUser = z.object({
   id: z.number().int().positive(),
   login: z.string().min(1),
   avatar_url: z.url().nullable().optional(),
-  email: z.string().max(320).nullable().optional(), // display only; GitHub already verified it
 });
 
 /**
@@ -60,7 +59,6 @@ export function createGitHubOAuth({ clientId, clientSecret, fetchImpl = fetch })
         githubId: user.id,
         login: user.login,
         avatarUrl: user.avatar_url ?? undefined,
-        email: user.email ?? undefined,
       };
     },
   };

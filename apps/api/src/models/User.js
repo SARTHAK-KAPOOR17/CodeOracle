@@ -7,7 +7,7 @@ export function toPublicUser(user) {
     id: String(user._id ?? user.id),
     login: user.login,
     avatarUrl: user.avatarUrl ?? null,
-    email: user.localEmail ?? user.email ?? null,
+    email: user.localEmail ?? null,
     hasGitHub: typeof user.githubId === 'number',
     hasPassword: Boolean(user.passwordHash),
   };
@@ -17,10 +17,11 @@ const valid = (id) => mongoose.isValidObjectId(id);
 
 /** Mongo-backed user repository. Injected into the app so tests can use an in-memory fake. */
 export const mongoUserRepo = {
-  async upsertFromGitHub({ githubId, login, avatarUrl, email }) {
+  // The GitHub profile email is not stored (data minimization); old values are removed.
+  async upsertFromGitHub({ githubId, login, avatarUrl }) {
     const user = await User.findOneAndUpdate(
       { githubId },
-      { $set: { login, avatarUrl, email } },
+      { $set: { login, avatarUrl }, $unset: { email: 1 } },
       { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     ).lean();
     // An org installation may have been created before this user's first login.
@@ -38,11 +39,13 @@ export const mongoUserRepo = {
   },
 
   /** New email + password account, or null if the email is taken. */
-  async createLocal({ email, passwordHash }) {
+  async createLocal({ email, passwordHash, termsVersion }) {
     try {
       const user = await User.create({
         localEmail: email.toLowerCase(),
         passwordHash,
+        termsVersion,
+        termsAcceptedAt: new Date(),
         login: email.toLowerCase().split('@')[0].slice(0, 64),
       });
       return user.toObject();
@@ -114,6 +117,10 @@ export const mongoUserRepo = {
       { $pull: { recoveryCodeHashes: codeHash } },
     );
     return modifiedCount === 1;
+  },
+
+  async acceptTerms(userId, termsVersion) {
+    await User.updateOne({ _id: userId }, { $set: { termsVersion, termsAcceptedAt: new Date() } });
   },
 
   async setRecoveryCodes(userId, recoveryCodeHashes) {

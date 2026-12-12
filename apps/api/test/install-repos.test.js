@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@faultline/shared/privacy';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Analysis, Fix, Installation, Issue, Repo, User } from '@faultline/shared/models';
@@ -33,8 +34,8 @@ describe('install flow', () => {
   let app;
 
   beforeEach(async () => {
-    alice = await User.create({ githubId: 100, login: 'alice' });
-    mallory = await User.create({ githubId: 666, login: 'mallory' });
+    alice = await User.create({ githubId: 100, login: 'alice', termsVersion: LEGAL_VERSION });
+    mallory = await User.create({ githubId: 666, login: 'mallory', termsVersion: LEGAL_VERSION });
     githubApp = fakeGitHubApp();
     app = buildTestApp({}, { githubApp, users: mongoUserRepo });
   });
@@ -124,8 +125,8 @@ describe('repos and analyses REST', () => {
   let app;
 
   beforeEach(async () => {
-    alice = await User.create({ githubId: 100, login: 'alice' });
-    mallory = await User.create({ githubId: 666, login: 'mallory' });
+    alice = await User.create({ githubId: 100, login: 'alice', termsVersion: LEGAL_VERSION });
+    mallory = await User.create({ githubId: 666, login: 'mallory', termsVersion: LEGAL_VERSION });
     await Installation.create({
       installationId: 55,
       accountId: 100,

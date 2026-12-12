@@ -14,6 +14,7 @@ import { createAutofixProcessor } from './processors/autofix.js';
 import { createIndexRepoProcessor } from './processors/indexRepo.js';
 import { createSandboxRunner } from './sandbox/runner.js';
 import { startMetricsServer, watchQueueDepth } from './metrics.js';
+import { scheduleRetention } from './retention.js';
 import { startWorkers } from './workers.js';
 
 const bootLogger = createLogger();
@@ -105,11 +106,17 @@ const metricsServer = startMetricsServer(config.METRICS_PORT, logger);
 // Depth of every queue, including ones this process only produces to.
 const watched = Object.keys(processors).map((name) => new Queue(name, { connection }));
 const stopWatching = watchQueueDepth(watched, { log: logger });
+const stopRetention = scheduleRetention({
+  analysisDays: config.RETENTION_ANALYSIS_DAYS,
+  inactiveRepoDays: config.RETENTION_INACTIVE_REPO_DAYS,
+  log: logger,
+});
 logger.info({ queues: Object.keys(processors) }, 'worker ready');
 
 async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
   stopWatching();
+  stopRetention();
   metricsServer.close();
   await Promise.allSettled([
     ...workers.map((w) => w.close()),

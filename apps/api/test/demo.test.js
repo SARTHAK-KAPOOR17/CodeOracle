@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@faultline/shared/privacy';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Analysis, Fix, Installation, Issue, Repo, User } from '@faultline/shared/models';
@@ -72,7 +73,7 @@ describe('demo mode', () => {
 
   it('never shows the demo repo in a signed-in user list, even with installation 0', async () => {
     await seedDemo();
-    const user = await User.create({ githubId: 1, login: 'eve' });
+    const user = await User.create({ githubId: 1, login: 'eve', termsVersion: LEGAL_VERSION });
     await Installation.create({
       installationId: 0,
       accountId: 1,
