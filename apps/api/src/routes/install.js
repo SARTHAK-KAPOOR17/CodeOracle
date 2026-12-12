@@ -25,8 +25,11 @@ export function installRouter({ config, githubApp, users }) {
   // GitHub redirects the browser here after install/update. installation_id comes from the
   // query string, so it is untrusted: ownership is verified before linking.
   router.get('/install/callback', ensureConfigured, async (req, res) => {
-    const userId = verifySession(req.cookies?.[SESSION_COOKIE], config.JWT_SECRET);
-    if (!userId) return res.redirect(302, new URL('/?login=required', config.WEB_URL).toString());
+    const session = verifySession(req.cookies?.[SESSION_COOKIE], config.JWT_SECRET);
+    if (!session?.mfa) {
+      return res.redirect(302, new URL('/login?login=required', config.WEB_URL).toString());
+    }
+    const { userId } = session;
 
     const parsed = callbackQuery.safeParse(req.query);
     if (!parsed.success) return res.redirect(302, dashboard('failed'));
@@ -34,7 +37,8 @@ export function installRouter({ config, githubApp, users }) {
     if (action === 'request') return res.redirect(302, dashboard('requested'));
 
     const user = await users.findById(userId);
-    if (!user) return res.redirect(302, new URL('/?login=required', config.WEB_URL).toString());
+    if (!user)
+      return res.redirect(302, new URL('/login?login=required', config.WEB_URL).toString());
 
     let ghInstallation;
     try {

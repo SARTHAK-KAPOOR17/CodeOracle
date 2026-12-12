@@ -14,6 +14,9 @@ const schema = z
     WEB_URL: z.url().default('http://localhost:5173'),
     API_URL: z.url().default('http://localhost:4000'),
     JWT_SECRET: z.string().min(32, 'must be at least 32 characters (openssl rand -hex 32)'),
+    // Encrypts TOTP secrets at rest. Defaults to a key derived from JWT_SECRET; set it to keep
+    // 2FA working if JWT_SECRET is ever rotated.
+    TOTP_ENCRYPTION_KEY: z.string().min(32, 'must be at least 32 characters').optional(),
     COOKIE_DOMAIN: z.string().optional(),
     // 'lax' when web and api share a site (app.<domain> + api.<domain>); 'none' otherwise.
     COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),

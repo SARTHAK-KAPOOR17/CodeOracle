@@ -3,13 +3,23 @@ import jwt from 'jsonwebtoken';
 export const SESSION_COOKIE = 'faultline_session';
 export const STATE_COOKIE = 'faultline_oauth_state';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+// Between the first factor (password or GitHub) and the authenticator code.
+export const PENDING_TTL_SECONDS = 10 * 60;
 const JWT_OPTS = { algorithm: 'HS256', issuer: 'faultline-api', audience: 'faultline-web' };
 
-export function signSession(userId, secret) {
-  return jwt.sign({ sub: String(userId) }, secret, { ...JWT_OPTS, expiresIn: SESSION_TTL_SECONDS });
+/**
+ * `mfa: true` only after the second factor. A pending session (`mfa: false`, 10 minutes) can
+ * reach nothing but the 2FA routes. Sessions issued before 2FA existed carry no claim and
+ * count as pending, so every user goes through 2FA (required for all).
+ */
+export function signSession(userId, secret, { mfa = false } = {}) {
+  return jwt.sign({ sub: String(userId), mfa: mfa === true }, secret, {
+    ...JWT_OPTS,
+    expiresIn: mfa === true ? SESSION_TTL_SECONDS : PENDING_TTL_SECONDS,
+  });
 }
 
-/** Returns the user id, or null if the token is missing, expired or tampered with. */
+/** { userId, mfa }, or null if the token is missing, expired or tampered with. */
 export function verifySession(token, secret) {
   if (!token) return null;
   try {
@@ -18,7 +28,8 @@ export function verifySession(token, secret) {
       issuer: JWT_OPTS.issuer,
       audience: JWT_OPTS.audience,
     });
-    return typeof payload.sub === 'string' ? payload.sub : null;
+    if (typeof payload.sub !== 'string') return null;
+    return { userId: payload.sub, mfa: payload.mfa === true };
   } catch {
     return null;
   }
@@ -34,8 +45,11 @@ function baseCookie(config) {
   };
 }
 
-export function sessionCookieOptions(config) {
-  return { ...baseCookie(config), maxAge: SESSION_TTL_SECONDS * 1000 };
+export function sessionCookieOptions(config, { mfa = true } = {}) {
+  return {
+    ...baseCookie(config),
+    maxAge: (mfa ? SESSION_TTL_SECONDS : PENDING_TTL_SECONDS) * 1000,
+  };
 }
 
 /** Short-lived CSRF state cookie, scoped to the auth routes. Lax so it survives GitHub's redirect. */

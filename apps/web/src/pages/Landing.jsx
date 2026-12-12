@@ -10,7 +10,6 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import Logo from '../components/Logo.jsx';
 import { useMe } from '../hooks/useAuth.js';
-import { loginUrl } from '../lib/api.js';
 
 const STEPS = [
   {
@@ -63,9 +62,17 @@ export default function Landing() {
             Dashboard
           </Link>
         ) : (
-          <a href={loginUrl} className="text-sm text-zinc-300 hover:text-white">
-            Sign in
-          </a>
+          <div className="flex items-center gap-4 text-sm">
+            <Link to="/login" className="text-zinc-300 hover:text-white">
+              Sign in
+            </Link>
+            <Link
+              to="/login?mode=signup"
+              className="rounded-lg bg-orange-500 px-3 py-1.5 font-medium text-zinc-950 hover:bg-orange-400"
+            >
+              Create account
+            </Link>
+          </div>
         )}
       </header>
 
@@ -101,9 +108,9 @@ export default function Landing() {
                   Install on GitHub <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               ) : (
-                <a href={loginUrl} className={primary}>
-                  Install on GitHub <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </a>
+                <Link to="/login?mode=signup" className={primary}>
+                  Get started <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
               )}
               <Link to="/demo" className={secondary}>
                 View demo

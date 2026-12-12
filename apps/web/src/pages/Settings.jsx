@@ -1,5 +1,6 @@
 import { ExternalLink, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { SignInMethodsCard, TwoFactorCard } from '../components/auth/SecuritySettings.jsx';
 import ConnectButton from '../components/ConnectButton.jsx';
 import AppShell from '../components/layout/AppShell.jsx';
 import Card, { CardHeader } from '../components/ui/Card.jsx';
@@ -32,6 +33,9 @@ export default function Settings() {
           </div>
         </Card>
 
+        <TwoFactorCard user={user} />
+        <SignInMethodsCard user={user} />
+
         <Card>
           <CardHeader title="GitHub App" />
           <div className="space-y-4 p-5 text-sm text-zinc-400">
@@ -57,12 +61,13 @@ export default function Settings() {
           <CardHeader title="Session" />
           <div className="flex flex-wrap items-center justify-between gap-4 p-5 text-sm text-zinc-400">
             <p>
-              You are signed in with GitHub. Signing out clears the session cookie on this device.
+              Signing out clears the session cookie on this device. Next time you will need your
+              password or GitHub, and a code from your authenticator app.
             </p>
             <button
               type="button"
               onClick={() =>
-                logout.mutate(undefined, { onSuccess: () => navigate('/', { replace: true }) })
+                logout.mutate(undefined, { onSuccess: () => navigate('/login', { replace: true }) })
               }
               disabled={logout.isPending}
               className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"

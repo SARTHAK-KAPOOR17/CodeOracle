@@ -79,7 +79,12 @@ describe('GitHub OAuth', () => {
     const session = cookieNamed(res, SESSION_COOKIE);
     expect(session).toMatch(/HttpOnly/i);
     expect(session).toMatch(/SameSite=Lax/i);
-    expect(session).toMatch(/Max-Age=604800/);
+    // Only half signed in: a short session that reaches nothing but the 2FA routes.
+    expect(session).toMatch(/Max-Age=600/);
+    const token = session.split(';')[0].split('=')[1];
+    const repos = await request(app).get('/api/repos').set('Cookie', `${SESSION_COOKIE}=${token}`);
+    expect(repos.status).toBe(401);
+    expect(repos.body.error).toBe('Two-factor authentication required');
     // the GitHub token must never reach the client
     expect(JSON.stringify(res.headers)).not.toContain('gho_test_token');
   });
@@ -89,14 +94,14 @@ describe('GitHub OAuth', () => {
       .get(`/api/auth/github/callback?code=abc&state=${STATE}`)
       .set('Cookie', `${STATE_COOKIE}=${'b'.repeat(64)}`);
     expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('http://localhost:5173/?login=failed');
+    expect(res.headers.location).toBe('http://localhost:5173/login?login=failed');
     expect(github.exchangeCode).not.toHaveBeenCalled();
     expect(cookieNamed(res, SESSION_COOKIE)).toBeUndefined();
   });
 
   it('callback rejects a missing state cookie', async () => {
     const res = await request(app).get(`/api/auth/github/callback?code=abc&state=${STATE}`);
-    expect(res.headers.location).toBe('http://localhost:5173/?login=failed');
+    expect(res.headers.location).toBe('http://localhost:5173/login?login=failed');
     expect(github.exchangeCode).not.toHaveBeenCalled();
   });
 
@@ -105,13 +110,20 @@ describe('GitHub OAuth', () => {
     const res = await request(app)
       .get(`/api/auth/github/callback?code=abc&state=${STATE}`)
       .set('Cookie', `${STATE_COOKIE}=${STATE}`);
-    expect(res.headers.location).toBe('http://localhost:5173/?login=failed');
+    expect(res.headers.location).toBe('http://localhost:5173/login?login=failed');
     expect(cookieNamed(res, SESSION_COOKIE)).toBeUndefined();
   });
 
   it('GET /api/me returns the profile for a valid session and 401 otherwise', async () => {
-    users.store.set(USER_ID, { _id: USER_ID, login: 'octocat', avatarUrl: 'https://a/b' });
-    const token = signSession(USER_ID, TEST_ENV.JWT_SECRET);
+    users.store.set(USER_ID, {
+      _id: USER_ID,
+      githubId: 42,
+      login: 'octocat',
+      avatarUrl: 'https://a/b',
+      totpEnabledAt: new Date(),
+      recoveryCodeHashes: ['x', 'y'],
+    });
+    const token = signSession(USER_ID, TEST_ENV.JWT_SECRET, { mfa: true });
 
     const ok = await request(app).get('/api/me').set('Cookie', `${SESSION_COOKIE}=${token}`);
     expect(ok.status).toBe(200);
@@ -120,7 +132,14 @@ describe('GitHub OAuth', () => {
       login: 'octocat',
       avatarUrl: 'https://a/b',
       email: null,
+      hasGitHub: true,
+      hasPassword: false,
+      twoFactor: { enabled: true, verified: true, recoveryCodesLeft: 2 },
     });
+
+    const half = signSession(USER_ID, TEST_ENV.JWT_SECRET);
+    const pending = await request(app).get('/api/me').set('Cookie', `${SESSION_COOKIE}=${half}`);
+    expect(pending.body.twoFactor).toEqual({ enabled: true, verified: false });
 
     expect((await request(app).get('/api/me')).status).toBe(401);
 

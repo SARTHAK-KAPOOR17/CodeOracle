@@ -1,7 +1,6 @@
 import { ArrowLeft, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Logo from '../components/Logo.jsx';
-import { loginUrl } from '../lib/api.js';
 
 /** Placeholder until demo mode (F4.6: seeded sample repo, no login) is built. */
 export default function Demo() {
@@ -21,12 +20,12 @@ export default function Demo() {
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
         </Link>
-        <a
-          href={loginUrl}
+        <Link
+          to="/login"
           className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-zinc-950 hover:bg-orange-400"
         >
-          Sign in with GitHub
-        </a>
+          Sign in
+        </Link>
       </div>
     </div>
   );

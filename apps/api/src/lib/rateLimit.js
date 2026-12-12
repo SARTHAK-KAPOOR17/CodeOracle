@@ -35,6 +35,10 @@ export const LIMITS = Object.freeze({
   api: { limit: 1500, windowSec: 15 * 60 }, // per IP; dashboard polling uses ~360
   auth: { limit: 30, windowSec: 15 * 60 }, // per IP, login + callback
   rerun: { limit: 30, windowSec: 60 * 60 }, // per user per hour: each re-run costs LLM tokens
+  login: { limit: 30, windowSec: 15 * 60 }, // per IP: password sign-in + sign-up requests
+  // Failed attempts (fail closed, see routes/auth.js): per email and per user.
+  loginFailures: { limit: 10, windowSec: 15 * 60 },
+  twoFactorFailures: { limit: 5, windowSec: 15 * 60 },
   // per IP: requests with a bad webhook signature (GitHub's own deliveries are never counted)
   webhookInvalid: { limit: 30, windowSec: 15 * 60 },
 });
