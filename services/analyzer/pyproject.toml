@@ -44,3 +44,6 @@ select = ["E", "F", "I", "B", "UP", "S", "ASYNC", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests import shared fakes as `tests.*`; the bare `pytest` entry point (CI) does not add
+# the project root to sys.path the way `python -m pytest` does.
+pythonpath = ["."]
