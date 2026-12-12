@@ -55,7 +55,7 @@ Each entry: decision, why, trade-off. Interviewers will ask about these — keep
 
 ### D13. Security hardening pass (dependencies, rate limits, Redis auth)
 - **Dependencies upgraded for published advisories:** Mongoose 8 → 9 (MongoDB driver 7.9: SRV-redirect, reply-leak and OIDC advisories), zod 3 → 4 (memory exhaustion on oversized collections), React Router 6 → 7 (open redirect, ReDoS). `npm audit --omit=dev` must stay at 0.
-- **Rate limits in Redis** (fixed window, one atomic Lua `INCR`+`EXPIRE` per hit, shared by all API instances): 1,500 req / 15 min per IP for the API, 30 / 15 min per IP for the login routes, 30 re-runs / hour per user (each re-run spends LLM tokens). Webhooks (HMAC-authenticated) and `/api/health` are not limited. If Redis is unreachable the limiter fails open: it protects against abuse and must not take the API down.
+- **Rate limits in Redis** (fixed window, one atomic Lua `INCR`+`EXPIRE` per hit, shared by all API instances): 1,500 req / 15 min per IP for the API, 30 / 15 min per IP for the login routes, 30 re-runs / hour per user (each re-run spends LLM tokens). Webhooks (HMAC-authenticated) and `/api/health` are not limited. If Redis is unreachable the limiter fails open: it protects against abuse and must not take the API down. Each Redis call gives up after 1 s: the connection is shared with BullMQ (`maxRetriesPerRequest: null`), so without that timeout a request would wait for Redis forever.
 - **Redis requires a password** (`REDIS_PASSWORD`) even on the private Docker network, and runs as non-root with a read-only filesystem and no capabilities.
 - **Indexer memory is capped** at 50 MB of source per run.
 - **PR links are https-only** (validated on ingest, checked again before rendering).

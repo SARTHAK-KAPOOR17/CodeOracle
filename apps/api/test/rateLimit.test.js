@@ -54,6 +54,18 @@ describe('rate limiter', () => {
     expect([numKeys, key, windowSec]).toEqual([1, 'faultline:ratelimit:rerun:u1', 3600]);
   });
 
+  it('gives up after the timeout instead of hanging while Redis is down', async () => {
+    const never = () => new Promise(() => {});
+    const store = redisRateStore({ eval: never, get: never }, { timeoutMs: 20 });
+    await expect(store.hit('k', 60)).rejects.toThrow('timed out');
+    await expect(store.peek('k')).rejects.toThrow('timed out');
+    // ...so the API limiter fails open quickly.
+    const app = appWith(rateLimit({ store, name: 't', limit: 1, windowSec: 60 }));
+    const started = Date.now();
+    expect((await request(app).get('/x')).status).toBe(200);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   it('peeks at a counter without spending a hit', async () => {
     const redis = { get: vi.fn(async (k) => (k.endsWith(':seen') ? '7' : null)) };
     const store = redisRateStore(redis);
