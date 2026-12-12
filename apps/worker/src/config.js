@@ -44,6 +44,10 @@ const schema = z
     // Optional USD prices per 1M tokens for the cost estimate (see your Gemini model's pricing).
     LLM_INPUT_USD_PER_MTOK: z.coerce.number().min(0).optional(),
     LLM_OUTPUT_USD_PER_MTOK: z.coerce.number().min(0).optional(),
+    // Data retention (Privacy Policy §6): analyses with their issues and fixes, and all data of
+    // repos that were uninstalled or removed, are deleted after these many days.
+    RETENTION_ANALYSIS_DAYS: z.coerce.number().int().min(1).max(3650).default(180),
+    RETENTION_INACTIVE_REPO_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   })
   .refine((c) => c.RISK_WARN_AT < c.RISK_FAIL_AT, {
     path: ['RISK_WARN_AT'],

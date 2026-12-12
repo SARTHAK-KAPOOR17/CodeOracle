@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@faultline/shared/privacy';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE, STATE_COOKIE, signSession } from '../src/lib/session.js';
@@ -134,6 +135,7 @@ describe('GitHub OAuth', () => {
       email: null,
       hasGitHub: true,
       hasPassword: false,
+      terms: { version: LEGAL_VERSION, accepted: false, acceptedAt: null },
       twoFactor: { enabled: true, verified: true, recoveryCodesLeft: 2 },
     });
 

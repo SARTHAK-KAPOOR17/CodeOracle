@@ -105,12 +105,14 @@ describe('landing', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
       /Find the faultlines\s*before they break\./,
     );
-    expect(screen.getByRole('heading', { name: 'How it works' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /From pull request to reviewed/ })).toBeTruthy();
+    expect(screen.getByText('Example output on sample code')).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Legal' })).toBeTruthy();
     expect(screen.getByRole('link', { name: /Get started/ }).getAttribute('href')).toBe(
       '/login?mode=signup',
     );
     expect(screen.getByRole('link', { name: 'Create account' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'View demo' }).getAttribute('href')).toBe('/demo');
+    expect(screen.getByRole('link', { name: 'View the demo' }).getAttribute('href')).toBe('/demo');
   });
 
   it('redirects protected pages to the login page when logged out', async () => {
@@ -135,7 +137,7 @@ describe('overview', () => {
     expect(screen.getByText('41')).toBeTruthy();
     // The chart is lazy-loaded; a cold Vite transform of Recharts can exceed the 1s default.
     expect(
-      await screen.findByRole('img', { name: /risk score over time/i }, { timeout: 5000 }),
+      await screen.findByText('Average risk score per day', {}, { timeout: 5000 }),
     ).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Add payments' }).getAttribute('href')).toBe(
       '/analyses/a1',
@@ -378,7 +380,9 @@ describe('demo and settings', () => {
   it('shows the account on the settings page', async () => {
     renderAt('/settings', me);
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
-    expect(screen.getByText('No public email')).toBeTruthy();
+    expect(screen.getByText('Signed in with GitHub')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download my data' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Delete account/ })).toBeTruthy();
   });
 });
 
@@ -420,6 +424,7 @@ describe('login, sign-up and required 2FA', () => {
     });
     fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'a@b.co' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /I agree to the/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Use at least 12 characters');
   });

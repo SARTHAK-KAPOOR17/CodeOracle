@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@faultline/shared/privacy';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Analysis, Fix, Installation, Repo, User } from '@faultline/shared/models';
@@ -196,7 +197,11 @@ describe('POST /api/webhooks/github', () => {
 
   describe('installation events', () => {
     it('installation.created records installer, links existing user and syncs repos', async () => {
-      const alice = await User.create({ githubId: 100, login: 'alice' });
+      const alice = await User.create({
+        githubId: 100,
+        login: 'alice',
+        termsVersion: LEGAL_VERSION,
+      });
       await send(app, 'installation', {
         action: 'created',
         installation: { id: 55, account },

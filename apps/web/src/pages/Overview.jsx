@@ -19,10 +19,12 @@ function SeverityBreakdown({ issues }) {
   return (
     <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
       {['critical', 'high', 'medium', 'low'].map((s) => (
-        <li key={s} className="flex items-center gap-1.5 text-zinc-400">
+        <li key={s} className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
           <span className={`h-2 w-2 rounded-full ${SEVERITY_STYLES[s].dot}`} aria-hidden="true" />
           <span className="capitalize">{s}</span>
-          <span className="ml-auto tabular-nums text-zinc-200">{issues?.[s] ?? 0}</span>
+          <span className="ml-auto tabular-nums text-zinc-800 dark:text-zinc-200">
+            {issues?.[s] ?? 0}
+          </span>
         </li>
       ))}
     </ul>
@@ -39,7 +41,9 @@ export default function Overview() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
-          <p className="text-sm text-zinc-400">Pull request analyses across your repositories.</p>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Pull request analyses across your repositories.
+          </p>
         </div>
         <ConnectButton />
       </div>
@@ -87,7 +91,9 @@ export default function Overview() {
 
           <Card className="mt-6">
             <CardHeader title="Risk over time">
-              <p className="text-xs text-zinc-500">Average risk score per day, last 30 days</p>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Average risk score per day, last 30 days
+              </p>
             </CardHeader>
             <div className="p-4">
               {isLoading ? (

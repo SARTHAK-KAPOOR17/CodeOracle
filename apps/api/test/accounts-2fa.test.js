@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@faultline/shared/privacy';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { User } from '@faultline/shared/models';
@@ -48,7 +49,9 @@ const codeNow = (secret, offset = 0) => totpAt(secret, currentStep() + offset);
 
 async function signUpAndEnroll(app, email = 'dev@example.com') {
   const b = browser(app);
-  expect((await b.post('/api/auth/signup', { email, password: PASSWORD })).status).toBe(201);
+  expect(
+    (await b.post('/api/auth/signup', { email, password: PASSWORD, acceptTerms: true })).status,
+  ).toBe(201);
   const setup = await b.post('/api/auth/2fa/setup');
   const enabled = await b.post('/api/auth/2fa/enable', { code: codeNow(setup.body.secret) });
   expect(enabled.status).toBe(200);
@@ -117,6 +120,7 @@ describe('email accounts with required 2FA', () => {
     const signup = await b.post('/api/auth/signup', {
       email: 'Dev@Example.com',
       password: PASSWORD,
+      acceptTerms: true,
     });
     expect(signup.status).toBe(201);
     expect(signup.body).toEqual({ next: 'setup' });
@@ -167,6 +171,7 @@ describe('email accounts with required 2FA', () => {
     const containsName = await b.post('/api/auth/signup', {
       email: 'alexander@b.co',
       password: 'alexander-is-great',
+      acceptTerms: true,
     });
     expect(containsName.body.details[0].message).toBe(
       'The password must not contain your email name',
@@ -175,6 +180,7 @@ describe('email accounts with required 2FA', () => {
     const dup = await browser(app).post('/api/auth/signup', {
       email: 'TAKEN@example.com',
       password: PASSWORD,
+      acceptTerms: true,
     });
     expect(dup.status).toBe(409);
     const form = await request(app)
@@ -267,7 +273,7 @@ describe('email accounts with required 2FA', () => {
   });
 
   it('sessions from before 2FA count as half signed in', async () => {
-    const user = await User.create({ githubId: 7, login: 'old' });
+    const user = await User.create({ githubId: 7, login: 'old', termsVersion: LEGAL_VERSION });
     const legacy = await request(app)
       .get('/api/repos')
       .set('Cookie', `${SESSION_COOKIE}=${signSession(user._id, TEST_ENV.JWT_SECRET)}`);
@@ -340,7 +346,11 @@ describe('GitHub sign-in and linking with 2FA', () => {
 
   it('a half-signed-in session cannot link GitHub', async () => {
     const app = buildTestApp({}, { githubOAuth: github() });
-    const user = await User.create({ localEmail: 'x@example.com', login: 'x' });
+    const user = await User.create({
+      localEmail: 'x@example.com',
+      login: 'x',
+      termsVersion: LEGAL_VERSION,
+    });
     const res = await request(app)
       .get(`/api/auth/github/callback?code=c&state=${STATE}`)
       .set(

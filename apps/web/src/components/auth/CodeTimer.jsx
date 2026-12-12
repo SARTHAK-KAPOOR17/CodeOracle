@@ -17,7 +17,10 @@ export default function CodeTimer() {
   const c = 2 * Math.PI * r;
   const low = left <= 5;
   return (
-    <div className="flex items-center gap-2 text-xs text-zinc-400" aria-live="off">
+    <div
+      className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400"
+      aria-live="off"
+    >
       <svg viewBox="0 0 24 24" className="h-5 w-5 -rotate-90" aria-hidden="true">
         <circle
           cx="12"
@@ -37,13 +40,19 @@ export default function CodeTimer() {
           strokeWidth="3"
           strokeDasharray={c}
           strokeDashoffset={c * (1 - left / PERIOD)}
-          className={low ? 'text-amber-400' : 'text-orange-400'}
+          className={
+            low ? 'text-amber-700 dark:text-amber-400' : 'text-orange-700 dark:text-orange-400'
+          }
           style={{ transition: 'stroke-dashoffset 250ms linear' }}
         />
       </svg>
       <span>
         New code in{' '}
-        <span className={`tabular-nums ${low ? 'text-amber-300' : 'text-zinc-200'}`}>{left}s</span>
+        <span
+          className={`tabular-nums ${low ? 'text-amber-700 dark:text-amber-300' : 'text-zinc-800 dark:text-zinc-200'}`}
+        >
+          {left}s
+        </span>
       </span>
     </div>
   );

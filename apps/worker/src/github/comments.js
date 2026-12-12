@@ -55,7 +55,8 @@ export function formatInlineComment(issue) {
     issue.source === 'llm' && typeof issue.confidence === 'number'
       ? ` · confidence ${Math.round(issue.confidence * 100)}%`
       : '';
-  parts.push(`<sub>Faultline · ${issue.source}${rule}${confidence}</sub>`);
+  const ai = issue.source === 'llm' ? ' · 🤖 AI-generated, may be wrong' : '';
+  parts.push(`<sub>Faultline · ${issue.source}${rule}${confidence}${ai}</sub>`);
   return parts.join('\n\n');
 }
 
@@ -224,7 +225,10 @@ export function formatSummary({
     );
   }
   const link = detailsUrl ? ` · [Open in Faultline](${detailsUrl})` : '';
-  out.push('', `<sub>Updated for commit ${sha}${link}</sub>`);
+  const aiNote = issues.some((i) => i.source === 'llm')
+    ? ' · Findings marked "llm" are AI-generated and can be wrong'
+    : '';
+  out.push('', `<sub>Updated for commit ${sha}${link}${aiNote}</sub>`);
   return out.join('\n');
 }
 

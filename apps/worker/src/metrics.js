@@ -47,6 +47,27 @@ export const llmCostUsd = new Counter({
   registers: [registry],
 });
 
+export const retentionDeleted = new Counter({
+  name: 'faultline_retention_deleted_total',
+  help: 'Records deleted by the retention job, by kind (repo, analysis)',
+  labelNames: ['kind'],
+  registers: [registry],
+});
+
+export const retentionRuns = new Counter({
+  name: 'faultline_retention_runs_total',
+  help: 'Retention job runs by status (success, failure)',
+  labelNames: ['status'],
+  registers: [registry],
+});
+
+export const retentionDuration = new Histogram({
+  name: 'faultline_retention_duration_seconds',
+  help: 'Duration of one retention job run',
+  buckets: [0.1, 0.5, 1, 5, 15, 60, 300],
+  registers: [registry],
+});
+
 export const QUEUE_STATES = ['waiting', 'active', 'delayed', 'failed', 'completed'];
 
 /** Refresh queue_depth from BullMQ counts every `everyMs`. Returns a stop function. */

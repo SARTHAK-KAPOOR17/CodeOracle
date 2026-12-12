@@ -9,6 +9,7 @@
     "./rateLimit": "./src/rateLimit.js",
     "./github": "./src/github.js",
     "./models": "./src/models/index.js",
+    "./privacy": "./src/privacy.js",
     "./testing/mongo": "./src/testing/mongo.js"
   },
   "scripts": {

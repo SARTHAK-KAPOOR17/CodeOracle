@@ -2,6 +2,12 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import QRCode from 'qrcode';
 import { z } from 'zod';
+import {
+  LEGAL_VERSION,
+  deleteUserAccount,
+  exportUserData,
+  userInstallationIds,
+} from '@faultline/shared/privacy';
 import { HttpError } from '../lib/errors.js';
 import {
   PASSWORD_MAX,
@@ -46,12 +52,27 @@ const signupBody = z
       .string()
       .min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`)
       .max(PASSWORD_MAX, `Use at most ${PASSWORD_MAX} characters`),
+    acceptTerms: z.literal(true, {
+      error: 'Accept the Terms of Service and Privacy Policy to create an account',
+    }),
   })
   .strict()
   .refine((b) => !b.password.toLowerCase().includes(b.email.split('@')[0].toLowerCase()), {
     path: ['password'],
     message: 'The password must not contain your email name',
   });
+const acceptBody = z
+  .object({
+    accept: z.literal(true, { error: 'Accept the Terms of Service and Privacy Policy' }),
+    version: z.literal(LEGAL_VERSION, { error: 'Reload the page to see the current terms' }),
+  })
+  .strict();
+const deleteBody = z
+  .object({
+    code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+    confirm: z.literal('DELETE', { error: 'Type DELETE to confirm' }),
+  })
+  .strict();
 const codeBody = z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code') }).strict();
 const verifyBody = z.union([
   codeBody,
@@ -71,7 +92,13 @@ function requireJson(req, _res, next) {
     : next(new HttpError(415, 'Expected application/json'));
 }
 
-export function authRouter({ config, githubOAuth, users, rateLimitStore = null }) {
+export function authRouter({
+  config,
+  githubOAuth,
+  githubApp = null,
+  users,
+  rateLimitStore = null,
+}) {
   const router = Router();
   const redirectUri = new URL('/api/auth/github/callback', config.API_URL).toString();
   const webUrl = (path) => new URL(path, config.WEB_URL).toString();
@@ -160,6 +187,7 @@ export function authRouter({ config, githubOAuth, users, rateLimitStore = null }
     const user = await users.createLocal({
       email: body.email,
       passwordHash: await hashPassword(body.password),
+      termsVersion: LEGAL_VERSION,
     });
     if (!user)
       throw new HttpError(409, 'An account with this email already exists. Sign in instead.');
@@ -281,6 +309,58 @@ export function authRouter({ config, githubOAuth, users, rateLimitStore = null }
     res.json({ recoveryCodes });
   });
 
+  // ---- Terms acceptance and data rights --------------------------------------------------
+
+  /** Record acceptance of the current Terms + Privacy Policy (GitHub sign-ups, new versions). */
+  router.post('/auth/terms/accept', pending, requireJson, async (req, res) => {
+    acceptBody.parse(req.body);
+    const user = await loadUser(req);
+    await users.acceptTerms(user._id, LEGAL_VERSION);
+    req.log.info({ userId: String(user._id), version: LEGAL_VERSION }, 'terms accepted');
+    res.json({ terms: { version: LEGAL_VERSION, accepted: true } });
+  });
+
+  // Data access: everything stored about the user, as a JSON download. Works without accepting
+  // new terms: data rights never depend on that.
+  router.get('/account/export', requireAuth(config), async (req, res) => {
+    const data = await exportUserData(req.userId);
+    if (!data) throw new HttpError(401, 'Not authenticated');
+    req.log.info({ userId: req.userId }, 'data export');
+    res.setHeader('Content-Disposition', 'attachment; filename="faultline-data.json"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(data);
+  });
+
+  /**
+   * Account deletion: needs a current 2FA code and the word DELETE. Uninstalls the App from the
+   * user's GitHub accounts (so no new data arrives), then deletes all their data.
+   */
+  router.post('/account/delete', requireAuth(config), requireJson, async (req, res) => {
+    const { code } = deleteBody.parse(req.body);
+    const key = `2fa:${req.userId}`;
+    await ensureAttemptsLeft(key, LIMITS.twoFactorFailures);
+    const user = await loadUser(req);
+    const step = verifyTotp(box.open(user.totpSecret), code, {
+      afterStep: user.totpLastStep ?? -1,
+    });
+    if (step === null || !(await users.acceptTotpStep(user._id, step))) {
+      await countFailure(key, LIMITS.twoFactorFailures);
+      throw new HttpError(401, 'That code did not work. Codes change every 30 seconds.');
+    }
+    const installationIds = await userInstallationIds(user._id);
+    if (installationIds.length && !githubApp) {
+      throw new HttpError(503, 'Account deletion is temporarily unavailable. Please try again.');
+    }
+    for (const id of installationIds) {
+      // Throws on anything but success or "already uninstalled": then nothing is deleted yet.
+      await githubApp.deleteInstallation(id);
+    }
+    const result = await deleteUserAccount(user._id);
+    req.log.info({ userId: String(user._id), ...result }, 'account deleted');
+    res.clearCookie(SESSION_COOKIE, clearCookieOptions(sessionCookieOptions(config)));
+    res.status(204).end();
+  });
+
   // ---- Session ---------------------------------------------------------------------------
 
   router.post('/auth/logout', (_req, res) => {
@@ -294,6 +374,11 @@ export function authRouter({ config, githubOAuth, users, rateLimitStore = null }
     if (!user) throw new HttpError(401, 'Not authenticated');
     res.json({
       ...toPublicUser(user),
+      terms: {
+        version: LEGAL_VERSION,
+        accepted: user.termsVersion === LEGAL_VERSION,
+        acceptedAt: user.termsAcceptedAt ?? null,
+      },
       twoFactor: {
         enabled: Boolean(user.totpEnabledAt),
         verified: req.mfaVerified,

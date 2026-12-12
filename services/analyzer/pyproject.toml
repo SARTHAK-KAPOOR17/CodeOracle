@@ -23,13 +23,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.3", "httpx>=0.28", "ruff>=0.8"]
+dev = ["pytest>=8.3", "httpx>=0.28", "ruff>=0.8", "pyyaml>=6.0"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
 
 [tool.setuptools.package-data]
-"app.tools" = ["*.toml"]
+"app.tools" = ["*.toml", "rules/*.yml"]
 "app.llm" = ["prompts/*.md"]
 
 [tool.ruff]

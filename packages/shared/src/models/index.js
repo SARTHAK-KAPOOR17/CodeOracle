@@ -11,7 +11,7 @@ const userSchema = new Schema(
     githubId: Number,
     login: { type: String, required: true }, // GitHub login, or the email's local part
     avatarUrl: String,
-    email: String, // GitHub profile email (informational, never used to sign in)
+    email: String, // legacy: GitHub profile email; no longer collected (data minimization)
     // Email + password sign-in.
     localEmail: { type: String, lowercase: true, trim: true },
     passwordHash: String,
@@ -21,6 +21,9 @@ const userSchema = new Schema(
     totpEnabledAt: Date,
     totpLastStep: Number, // last accepted time step: a code works only once
     recoveryCodeHashes: [String],
+    // Acceptance of the Terms of Service + Privacy Policy: which version and when (no IP).
+    termsVersion: String,
+    termsAcceptedAt: Date,
   },
   { timestamps: true },
 );
@@ -77,6 +80,9 @@ const repoSchema = new Schema(
     indexedSha: String,
     indexedChunks: Number,
     active: { type: Boolean, default: true },
+    // When the repo became inactive (uninstalled or removed). Its data is purged after the
+    // retention period (RETENTION_INACTIVE_REPO_DAYS).
+    deactivatedAt: Date,
     // Seeded sample repo for the public /demo page (F4.6). Never owned by a user or an
     // installation (installationId 0, githubRepoId 0), so it never shows up in anyone's list.
     demo: { type: Boolean, default: false },

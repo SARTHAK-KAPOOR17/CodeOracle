@@ -14,9 +14,10 @@ const MESSAGES = {
 };
 
 const TONES = {
-  ok: 'border-emerald-800 bg-emerald-950/50 text-emerald-200',
-  info: 'border-sky-800 bg-sky-950/50 text-sky-200',
-  error: 'border-red-800 bg-red-950/50 text-red-200',
+  ok: 'border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200',
+  info: 'border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/50 text-sky-800 dark:text-sky-200',
+  error:
+    'border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200',
 };
 
 /** Shows the result of the GitHub App install redirect (?install=...). */

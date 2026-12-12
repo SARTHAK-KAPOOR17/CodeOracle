@@ -15,21 +15,21 @@ function RepoCard({ repo }) {
   return (
     <Link
       to={`/repos/${repo.id}`}
-      className="group flex flex-col gap-4 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 transition hover:border-zinc-700 hover:bg-zinc-900"
+      className="group flex flex-col gap-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/50 p-4 transition hover:border-zinc-300 dark:hover:border-zinc-700 hover:bg-white dark:hover:bg-zinc-900"
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 truncate font-medium text-zinc-100 group-hover:text-orange-300">
+        <p className="min-w-0 truncate font-medium text-zinc-900 dark:text-zinc-100 group-hover:text-orange-700 dark:group-hover:text-orange-300">
           {repo.fullName}
         </p>
         <VisibilityBadge isPrivate={repo.isPrivate} />
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-400">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
         <RiskChip score={repo.avgRisk} />
         <span>
           {repo.analysesCount} {repo.analysesCount === 1 ? 'analysis' : 'analyses'}
         </span>
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-zinc-800 pt-3 text-xs text-zinc-500">
+      <div className="flex items-center justify-between gap-2 border-t border-zinc-200 dark:border-zinc-800 pt-3 text-xs text-zinc-500 dark:text-zinc-400">
         {last ? (
           <>
             <span>
@@ -55,7 +55,7 @@ export default function Repositories() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Repositories</h1>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
             Repositories where the Faultline app is installed.
           </p>
         </div>

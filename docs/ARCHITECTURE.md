@@ -56,14 +56,16 @@
 
 ## 4. Data model (MongoDB, Mongoose)
 ```js
-User         { githubId?, login, avatarUrl, email, localEmail?, passwordHash?,   // scrypt
+User         { githubId?, login, avatarUrl, localEmail?, passwordHash?,   // scrypt
                totpSecret, totpPendingSecret,   // AES-256-GCM sealed
-               totpEnabledAt, totpLastStep, recoveryCodeHashes: [sha256], createdAt }
+               totpEnabledAt, totpLastStep, recoveryCodeHashes: [sha256],
+               termsVersion, termsAcceptedAt, createdAt }   // D19; `email` (GitHub) no longer stored
                // partial unique indexes: githubId (numbers only), localEmail (strings only)
 Installation { installationId, accountId, accountLogin, accountType, installerGithubId,
                userId, suspended, createdAt }   // userId set only after ownership is verified
 Repo         { githubRepoId, fullName, installationId, defaultBranch, isPrivate,
-               indexedAt, indexedSha, indexedChunks, active, demo, createdAt }
+               indexedAt, indexedSha, indexedChunks, active, deactivatedAt, demo, createdAt }
+               # deactivatedAt: set when uninstalled/removed; data purged after RETENTION_INACTIVE_REPO_DAYS
                # demo: the seeded /demo repo (installationId 0, githubRepoId 0), never in a user list
 Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, headRef, fromFork,
                status: 'queued'|'running'|'completed'|'failed', error,
@@ -109,14 +111,17 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 |---|---|---|
 | GET | `/auth/github` | Redirect to GitHub OAuth (sign in or create account). `?intent=link` (fully signed in): attach GitHub to the current account |
 | GET | `/auth/github/callback` | Exchange code, upsert user, set a **pending** session (2FA next), redirect to web `/auth/callback`. Link intent → `/settings?github=linked\|taken\|failed` |
-| POST | `/auth/signup` | `{ email, password }` (12–128 chars, not containing the email name) → `201 { next: 'setup' }` + pending session; `409` if the email is taken |
+| POST | `/auth/signup` | `{ email, password, acceptTerms: true }` (12–128 chars, not containing the email name; `acceptTerms` required, D19) → `201 { next: 'setup' }` + pending session; stores `termsVersion` + `termsAcceptedAt`; `409` if the email is taken |
 | POST | `/auth/login` | `{ email, password }` → `{ next: 'setup'\|'verify' }` + pending session; `401 Incorrect email or password` (same for unknown emails) |
 | POST | `/auth/2fa/setup` | Pending or full session, 2FA not yet on → `{ secret, otpauthUrl, qrSvg, periodSec }` (new secret each call) |
 | POST | `/auth/2fa/enable` | `{ code }` → `{ recoveryCodes: [10] }` (shown once) + full session |
 | POST | `/auth/2fa/verify` | `{ code }` or `{ recoveryCode }` → `{ recoveryCodesLeft }` + full session |
 | POST | `/auth/2fa/recovery-codes` | Full session, `{ code }` → new `{ recoveryCodes }`, old ones invalid |
+| POST | `/auth/terms/accept` | Pending or full session, `{ accept: true, version: LEGAL_VERSION }` → `{ terms: { version, accepted: true } }`; records version + time (no IP). `400` for an outdated version |
+| GET | `/account/export` | Full session (terms not required) → JSON download of everything stored about the user (account without secrets, installations, repos, analyses, issues, fixes) |
+| POST | `/account/delete` | Full session, `{ code, confirm: 'DELETE' }` (current 2FA code) → uninstalls the App from each of the user's installations on GitHub (`DELETE /app/installations/:id`; 404 = already gone), then deletes user, installations, repos, analyses, issues, fixes, code chunks → `204` + cookie cleared. If GitHub fails nothing is deleted |
 | POST | `/auth/logout` | Clear cookie |
-| GET | `/me` | Current user, also for pending sessions: `{ id, login, avatarUrl, email, hasGitHub, hasPassword, twoFactor: { enabled, verified, recoveryCodesLeft } }` |
+| GET | `/me` | Current user, also for pending sessions: `{ id, login, avatarUrl, email, hasGitHub, hasPassword, terms: { version, accepted, acceptedAt }, twoFactor: { enabled, verified, recoveryCodesLeft } }`. `email` is the sign-in email only (the GitHub profile email is not collected) |
 | GET | `/install/url` | GitHub App install URL |
 | GET | `/install/callback` | Post-install redirect, link installation to user |
 | GET | `/repos` | User's repos + last risk |
@@ -128,6 +133,8 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 | GET | `/demo/analyses/:id` | Public: one demo analysis, same shape as `/analyses/:id`; any analysis outside the demo repo is a `404` |
 | POST | `/webhooks/github` | Webhook receiver (raw body!) |
 | GET | `/health` | Ops (metrics are on `METRICS_PORT`, §9) |
+
+**Terms (D19):** `/repos`, `/analyses`, `/stats` and `/install/url` answer `403 { code: 'terms_required' }` until the user has accepted the current `LEGAL_VERSION` (`packages/shared/src/privacy.js`); `/me`, `/auth/*` and `/account/*` stay open.
 
 **Sessions (D16):** JWT in an httpOnly cookie. After the first factor (password or GitHub) it is *pending* (`mfa: false`, 10 min) and opens only `/me` and `/auth/2fa/*`; every other route answers `401 Two-factor authentication required`. After the code it is full (`mfa: true`, 7 days). All POST auth routes require `application/json` (CSRF guard).
 
@@ -280,7 +287,8 @@ ANALYZER_URL=http://analyzer:8000
 ANALYZER_TIMEOUT_MS=300000   # worker -> analyzer
 TOOL_TIMEOUT_SEC=60          # per static tool
 MAX_CHANGED_FILES=300
-SEMGREP_CONFIGS=p/javascript,p/secrets
+SEMGREP_CONFIGS=faultline   # bundled rules; registry packs need a commercial license (LEGAL.md)
+GEMINI_PAID_TIER=false      # LLM + RAG run only when true (paid tier: no training on prompts)
 GEMINI_API_KEY=
 LLM_MODEL=           # a Gemini Flash model
 LLM_TIMEOUT_SEC=60

@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@faultline/shared/privacy';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Analysis, Installation, Repo, User } from '@faultline/shared/models';
@@ -24,8 +25,8 @@ let queues;
 let app;
 
 beforeEach(async () => {
-  alice = await User.create({ githubId: 100, login: 'alice' });
-  mallory = await User.create({ githubId: 666, login: 'mallory' });
+  alice = await User.create({ githubId: 100, login: 'alice', termsVersion: LEGAL_VERSION });
+  mallory = await User.create({ githubId: 666, login: 'mallory', termsVersion: LEGAL_VERSION });
   await Installation.create({
     installationId: 55,
     accountId: 100,
@@ -100,7 +101,7 @@ describe('GET /api/stats/overview', () => {
   });
 
   it('returns zeros for a user with no repositories', async () => {
-    const nobody = await User.create({ githubId: 7, login: 'nobody' });
+    const nobody = await User.create({ githubId: 7, login: 'nobody', termsVersion: LEGAL_VERSION });
     const res = await request(app).get('/api/stats/overview').set('Cookie', sessionFor(nobody));
     expect(res.body).toMatchObject({ repos: 0, analyses: 0, avgRisk: null, recent: [] });
   });

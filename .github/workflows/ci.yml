@@ -27,6 +27,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run lint
+      - name: Third-party license check
+        run: npm run licenses:check
       - run: npm run format:check
       # Tests are offline: GitHub, Gemini and Docker are faked; Mongo is mongodb-memory-server.
       - run: npm test
@@ -54,6 +56,8 @@ jobs:
       - name: Eval script tests
         run: pytest -q -p no:cacheprovider ../../eval/tests
       - run: ruff check ../../eval && ruff format --check ../../eval
+      - name: Third-party license check (Python)
+        run: python scripts/licenses.py --check
 
   docker:
     name: Docker build (${{ matrix.image }})

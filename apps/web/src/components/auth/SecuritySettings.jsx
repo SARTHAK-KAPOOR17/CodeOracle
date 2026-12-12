@@ -25,22 +25,31 @@ export function TwoFactorCard({ user }) {
   return (
     <Card>
       <CardHeader title="Two-factor authentication" />
-      <div className="space-y-4 p-5 text-sm text-zinc-400">
-        <p className="flex items-center gap-2 text-zinc-200">
-          <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+      <div className="space-y-4 p-5 text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="flex items-center gap-2 text-zinc-800 dark:text-zinc-200">
+          <ShieldCheck
+            className="h-4 w-4 text-emerald-700 dark:text-emerald-400"
+            aria-hidden="true"
+          />
           On: authenticator app (required for every account)
         </p>
         <p>
           Recovery codes left:{' '}
-          <span className={left <= 2 ? 'text-amber-300' : 'text-zinc-200'}>{left}</span>
+          <span
+            className={
+              left <= 2 ? 'text-amber-700 dark:text-amber-300' : 'text-zinc-800 dark:text-zinc-200'
+            }
+          >
+            {left}
+          </span>
           {left <= 2 && ' — generate new ones soon.'}
         </p>
         {codes ? (
           <div>
-            <p className="mb-2 text-zinc-300">
+            <p className="mb-2 text-zinc-700 dark:text-zinc-300">
               New recovery codes (the old ones no longer work). Save them now:
             </p>
-            <ul className="grid grid-cols-2 gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950 p-3 font-mono text-zinc-200">
+            <ul className="grid grid-cols-2 gap-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-3 font-mono text-zinc-800 dark:text-zinc-200">
               {codes.map((c) => (
                 <li key={c}>{c}</li>
               ))}
@@ -55,7 +64,9 @@ export function TwoFactorCard({ user }) {
             className="space-y-3"
           >
             <div className="flex items-center justify-between">
-              <span className="text-zinc-300">Enter a current code to confirm</span>
+              <span className="text-zinc-700 dark:text-zinc-300">
+                Enter a current code to confirm
+              </span>
               <CodeTimer />
             </div>
             <CodeInput value={code} onChange={setCode} id="regen-code" />
@@ -84,11 +95,15 @@ export function SignInMethodsCard({ user }) {
   return (
     <Card>
       <CardHeader title="Sign-in methods" />
-      <div className="space-y-3 p-5 text-sm text-zinc-400">
+      <div className="space-y-3 p-5 text-sm text-zinc-600 dark:text-zinc-400">
         {message && (
           <p
             role={message[0] === 'ok' ? 'status' : 'alert'}
-            className={message[0] === 'ok' ? 'text-emerald-300' : 'text-red-300'}
+            className={
+              message[0] === 'ok'
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : 'text-red-700 dark:text-red-300'
+            }
           >
             {message[1]}
           </p>
@@ -97,8 +112,9 @@ export function SignInMethodsCard({ user }) {
           <GitHubIcon />
           GitHub:{' '}
           {user?.hasGitHub ? (
-            <span className="inline-flex items-center gap-1 text-zinc-200">
-              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> connected ({user.login})
+            <span className="inline-flex items-center gap-1 text-zinc-800 dark:text-zinc-200">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />{' '}
+              connected ({user.login})
             </span>
           ) : (
             <span>not connected</span>
@@ -106,7 +122,11 @@ export function SignInMethodsCard({ user }) {
         </p>
         <p>
           Email and password:{' '}
-          {user?.hasPassword ? <span className="text-zinc-200">{user.email}</span> : 'not set'}
+          {user?.hasPassword ? (
+            <span className="text-zinc-800 dark:text-zinc-200">{user.email}</span>
+          ) : (
+            'not set'
+          )}
         </p>
         {!user?.hasGitHub && (
           <>

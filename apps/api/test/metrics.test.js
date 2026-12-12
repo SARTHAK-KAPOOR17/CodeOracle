@@ -1,3 +1,4 @@
+import { LEGAL_VERSION } from '@faultline/shared/privacy';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
 import { memoryRateStore } from '@faultline/shared/rateLimit';
@@ -38,7 +39,9 @@ afterEach(() => server?.close());
 describe('api metrics', () => {
   it('labels HTTP durations with the route pattern, never the raw URL', async () => {
     const metrics = createApiMetrics();
-    const app = buildTestApp({}, { metrics, rateLimitStore: memoryRateStore() });
+    // A user who accepted the current terms, without Mongo.
+    const users = { findById: async (id) => ({ _id: id, termsVersion: LEGAL_VERSION }) };
+    const app = buildTestApp({}, { metrics, rateLimitStore: memoryRateStore(), users });
     await request(app).get('/api/health');
     // Signed in, with a malformed id: the route matches and rejects it before touching Mongo.
     const token = await signSession('64b7f0c2a1b2c3d4e5f60718', 'x'.repeat(32), { mfa: true });

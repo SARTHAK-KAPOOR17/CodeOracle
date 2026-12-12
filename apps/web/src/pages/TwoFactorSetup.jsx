@@ -21,9 +21,13 @@ function CopyButton({ text, label = 'Copy' }) {
         setDone(true);
         setTimeout(() => setDone(false), 1500);
       }}
-      className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+      className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
     >
-      {done ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+      {done ? (
+        <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+      ) : (
+        <Copy className="h-3.5 w-3.5" />
+      )}
       {done ? 'Copied' : label}
     </button>
   );
@@ -46,7 +50,7 @@ function RecoveryCodes({ codes, onDone }) {
       title="Save your recovery codes"
       subtitle="If you lose your phone, each of these codes signs you in once. This is the only time they are shown."
     >
-      <ul className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-4 font-mono text-sm text-zinc-200">
+      <ul className="grid grid-cols-2 gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-4 font-mono text-sm text-zinc-800 dark:text-zinc-200">
         {codes.map((c) => (
           <li key={c} className="tabular-nums">
             {c}
@@ -58,12 +62,12 @@ function RecoveryCodes({ codes, onDone }) {
         <button
           type="button"
           onClick={download}
-          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800"
+          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 px-2.5 py-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
         >
           <Download className="h-3.5 w-3.5" /> Download
         </button>
       </div>
-      <label className="mt-5 flex items-start gap-2 text-sm text-zinc-300">
+      <label className="mt-5 flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
         <input
           type="checkbox"
           checked={saved}
@@ -125,9 +129,12 @@ export default function TwoFactorSetup() {
     >
       <ol className="space-y-6">
         <li>
-          <p className="flex items-center gap-2 text-sm font-medium text-zinc-200">
-            <Smartphone className="h-4 w-4 text-orange-400" aria-hidden="true" /> 1. Scan this QR
-            code
+          <p className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
+            <Smartphone
+              className="h-4 w-4 text-orange-700 dark:text-orange-400"
+              aria-hidden="true"
+            />{' '}
+            1. Scan this QR code
           </p>
           <div className="mt-3 flex flex-col items-center gap-3">
             {setup.isError ? (
@@ -140,20 +147,22 @@ export default function TwoFactorSetup() {
               />
             ) : (
               <div
-                className="h-48 w-48 animate-pulse rounded-lg bg-zinc-800"
+                className="h-48 w-48 animate-pulse rounded-lg bg-zinc-100 dark:bg-zinc-800"
                 aria-label="Loading QR code"
               />
             )}
             {data && (
-              <details className="w-full text-sm text-zinc-400">
-                <summary className="cursor-pointer text-center hover:text-zinc-200">
+              <details className="w-full text-sm text-zinc-600 dark:text-zinc-400">
+                <summary className="cursor-pointer text-center hover:text-zinc-800 dark:hover:text-zinc-200">
                   Can&apos;t scan? Enter the key instead
                 </summary>
-                <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2">
-                  <code className="break-all font-mono text-sm text-zinc-200">{grouped}</code>
+                <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-3 py-2">
+                  <code className="break-all font-mono text-sm text-zinc-800 dark:text-zinc-200">
+                    {grouped}
+                  </code>
                   <CopyButton text={data.secret} />
                 </div>
-                <p className="mt-2 text-xs text-zinc-500">
+                <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
                   Time-based, 6 digits, every 30 seconds.
                 </p>
               </details>
@@ -165,10 +174,13 @@ export default function TwoFactorSetup() {
             <div className="flex items-center justify-between">
               <label
                 htmlFor="code"
-                className="flex items-center gap-2 text-sm font-medium text-zinc-200"
+                className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200"
               >
-                <ShieldCheck className="h-4 w-4 text-orange-400" aria-hidden="true" /> 2. Enter the
-                code it shows
+                <ShieldCheck
+                  className="h-4 w-4 text-orange-700 dark:text-orange-400"
+                  aria-hidden="true"
+                />{' '}
+                2. Enter the code it shows
               </label>
               <CodeTimer />
             </div>
@@ -192,7 +204,7 @@ export default function TwoFactorSetup() {
           started.current = false;
           setup.mutate({});
         }}
-        className={`${secondaryButton} mt-6 border-transparent text-zinc-400`}
+        className={`${secondaryButton} mt-6 border-transparent text-zinc-600 dark:text-zinc-400`}
       >
         Show a new QR code
       </button>

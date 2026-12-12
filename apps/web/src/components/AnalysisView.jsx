@@ -14,10 +14,10 @@ import { formatDuration, formatNumber, formatUsd, shortSha, timeAgo } from '../l
 
 const RANK = { critical: 0, high: 1, medium: 2, low: 3 };
 const TOOL_STYLE = {
-  ok: 'text-emerald-300',
-  skipped: 'text-zinc-500',
-  failed: 'text-red-300',
-  timeout: 'text-amber-300',
+  ok: 'text-emerald-700 dark:text-emerald-300',
+  skipped: 'text-zinc-500 dark:text-zinc-400',
+  failed: 'text-red-700 dark:text-red-300',
+  timeout: 'text-amber-700 dark:text-amber-300',
 };
 
 /** Issues grouped by file; files with the most severe issue first. */
@@ -41,9 +41,9 @@ export function groupByFile(issues) {
 function Meta({ icon: Icon, label, value }) {
   return (
     <div className="flex items-center gap-2 text-sm">
-      <Icon className="h-4 w-4 text-zinc-500" aria-hidden="true" />
-      <span className="text-zinc-500">{label}</span>
-      <span className="tabular-nums text-zinc-200">{value}</span>
+      <Icon className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+      <span className="text-zinc-500 dark:text-zinc-400">{label}</span>
+      <span className="tabular-nums text-zinc-800 dark:text-zinc-200">{value}</span>
     </div>
   );
 }
@@ -77,7 +77,7 @@ export default function AnalysisView({ query, repoHref, actions }) {
       {data ? (
         <Link
           to={repoHref(data.repo)}
-          className="inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200"
+          className="inline-flex items-center gap-1 text-sm text-zinc-600 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" /> {data.repo.fullName}
         </Link>
@@ -96,7 +96,7 @@ export default function AnalysisView({ query, repoHref, actions }) {
             <div className="min-w-0 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <StatusBadge status={a.status} />
-                <span className="font-mono text-sm text-zinc-500">
+                <span className="font-mono text-sm text-zinc-500 dark:text-zinc-400">
                   #{a.prNumber} · {shortSha(a.headSha)}
                 </span>
               </div>
@@ -106,7 +106,7 @@ export default function AnalysisView({ query, repoHref, actions }) {
                     href={a.prUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-2 hover:text-orange-300"
+                    className="inline-flex items-center gap-2 hover:text-orange-700 dark:hover:text-orange-300"
                   >
                     {a.prTitle ?? 'Untitled pull request'}
                     <ExternalLink className="h-4 w-4 shrink-0" aria-label="Open on GitHub" />
@@ -115,7 +115,7 @@ export default function AnalysisView({ query, repoHref, actions }) {
                   (a.prTitle ?? 'Untitled pull request')
                 )}
               </h1>
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
                 by {a.prAuthor ?? 'unknown'} · {timeAgo(a.createdAt)}
               </p>
               <div className="flex flex-wrap gap-x-5 gap-y-2 pt-2">
@@ -124,12 +124,15 @@ export default function AnalysisView({ query, repoHref, actions }) {
                 <Meta icon={Coins} label="Cost" value={formatUsd(a.costUsd)} />
               </div>
               {a.status === 'failed' && a.error && (
-                <p role="alert" className="rounded-md bg-red-950/60 px-3 py-2 text-sm text-red-300">
+                <p
+                  role="alert"
+                  className="rounded-md bg-red-50 dark:bg-red-950/60 px-3 py-2 text-sm text-red-700 dark:text-red-300"
+                >
                   {a.error}
                 </p>
               )}
               {a.status === 'completed' && a.error && (
-                <p className="rounded-md bg-amber-950/50 px-3 py-2 text-sm text-amber-200">
+                <p className="rounded-md bg-amber-50 dark:bg-amber-950/50 px-3 py-2 text-sm text-amber-800 dark:text-amber-200">
                   {a.error}
                 </p>
               )}
@@ -156,10 +159,12 @@ export default function AnalysisView({ query, repoHref, actions }) {
             <span
               key={t.name}
               title={t.error ?? undefined}
-              className="rounded-full border border-zinc-800 bg-zinc-900/60 px-2.5 py-1"
+              className="rounded-full border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 px-2.5 py-1"
             >
-              <span className="text-zinc-400">{t.name}</span>{' '}
-              <span className={TOOL_STYLE[t.status] ?? 'text-zinc-300'}>{t.status}</span>
+              <span className="text-zinc-600 dark:text-zinc-400">{t.name}</span>{' '}
+              <span className={TOOL_STYLE[t.status] ?? 'text-zinc-700 dark:text-zinc-300'}>
+                {t.status}
+              </span>
             </span>
           ))}
         </div>
@@ -170,7 +175,7 @@ export default function AnalysisView({ query, repoHref, actions }) {
       <Card className="mt-6">
         <CardHeader title={`Issues${data ? ` (${data.issues.length})` : ''}`}>
           {a?.counts && (
-            <p className="mt-1 flex flex-wrap gap-3 text-xs text-zinc-500">
+            <p className="mt-1 flex flex-wrap gap-3 text-xs text-zinc-500 dark:text-zinc-400">
               {['critical', 'high', 'medium', 'low'].map((s) => (
                 <span key={s} className={SEVERITY_STYLES[s].text}>
                   {a.counts[s] ?? 0} {s}
@@ -191,14 +196,18 @@ export default function AnalysisView({ query, repoHref, actions }) {
           <details
             key={group.file}
             open
-            className="group border-t border-zinc-800 first:border-t-0"
+            className="group border-t border-zinc-200 dark:border-zinc-800 first:border-t-0"
           >
-            <summary className="flex cursor-pointer list-none items-center gap-2 bg-zinc-900/70 px-4 py-2.5 sm:px-5">
-              <FileCode className="h-4 w-4 text-zinc-500" aria-hidden="true" />
-              <span className="min-w-0 truncate font-mono text-sm text-zinc-200">{group.file}</span>
-              <span className="ml-auto text-xs text-zinc-500">{group.items.length}</span>
+            <summary className="flex cursor-pointer list-none items-center gap-2 bg-zinc-50 dark:bg-zinc-900/70 px-4 py-2.5 sm:px-5">
+              <FileCode className="h-4 w-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+              <span className="min-w-0 truncate font-mono text-sm text-zinc-800 dark:text-zinc-200">
+                {group.file}
+              </span>
+              <span className="ml-auto text-xs text-zinc-500 dark:text-zinc-400">
+                {group.items.length}
+              </span>
             </summary>
-            <ul className="divide-y divide-zinc-800/70">
+            <ul className="divide-y divide-zinc-200/70 dark:divide-zinc-800/70">
               {group.items.map((issue) => (
                 <IssueCard key={issue.id} issue={issue} />
               ))}

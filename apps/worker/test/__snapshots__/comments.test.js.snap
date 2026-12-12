@@ -7,7 +7,7 @@ Users with enough balance are rejected.
 
 **Suggestion:** Use \`user.balance < total\`.
 
-<sub>Faultline · llm · confidence 90%</sub>"
+<sub>Faultline · llm · confidence 90% · 🤖 AI-generated, may be wrong</sub>"
 `;
 
 exports[`formatting > formats an inline comment 2`] = `
@@ -48,5 +48,5 @@ LLM tokens: 1200 in / 80 out
 
 > ⚠️ semgrep did not run fully; results may be incomplete.
 
-<sub>Updated for commit abcdef0 · [Open in Faultline](https://app.example.com/analyses/abc)</sub>"
+<sub>Updated for commit abcdef0 · [Open in Faultline](https://app.example.com/analyses/abc) · Findings marked "llm" are AI-generated and can be wrong</sub>"
 `;

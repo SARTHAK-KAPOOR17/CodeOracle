@@ -29,7 +29,7 @@ export default function Demo() {
           <h1 className="text-2xl font-semibold tracking-tight">Demo</h1>
         )}
       </div>
-      <p className="mt-1 text-sm text-zinc-400">
+      <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
         What Faultline shows for each pull request: a risk score from git history, issues on the
         changed lines, and fixes verified by running the tests.
       </p>
