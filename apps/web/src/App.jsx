@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import CookieNotice from './components/CookieNotice.jsx';
+import LogoIntro from './components/LogoIntro.jsx';
 import AcceptTerms from './pages/AcceptTerms.jsx';
 import AnalysisDetail from './pages/AnalysisDetail.jsx';
 import Demo from './pages/Demo.jsx';
@@ -61,6 +62,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <CookieNotice />
+      <LogoIntro />
     </>
   );
 }

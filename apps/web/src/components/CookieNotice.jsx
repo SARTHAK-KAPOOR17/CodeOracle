@@ -35,7 +35,7 @@ export default function CookieNotice() {
   return (
     <section
       aria-label="Cookie notice"
-      className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white/95 p-4 shadow-xl shadow-zinc-900/10 backdrop-blur sm:inset-x-auto sm:right-4 sm:bottom-4 dark:border-zinc-800 dark:bg-zinc-900/95 dark:shadow-black/40"
+      className="fixed inset-x-3 bottom-3 z-50 animate-slide-up [animation-delay:600ms] mx-auto max-w-xl rounded-2xl border border-zinc-200 bg-white/95 p-4 shadow-xl shadow-zinc-900/10 backdrop-blur sm:inset-x-auto sm:right-4 sm:bottom-4 dark:border-zinc-800 dark:bg-zinc-900/95 dark:shadow-black/40"
     >
       <div className="flex gap-3">
         <Cookie
@@ -58,7 +58,7 @@ export default function CookieNotice() {
             <button
               type="button"
               onClick={dismiss}
-              className="rounded-lg bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
+              className="press rounded-lg bg-zinc-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-white"
             >
               Got it
             </button>

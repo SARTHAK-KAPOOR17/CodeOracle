@@ -45,18 +45,21 @@ export default function Demo() {
         <>
           <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
+              index={0}
               icon={GitPullRequest}
               label="Pull requests analyzed"
               value={data?.stats.analyses}
               loading={isLoading}
             />
             <StatCard
+              index={1}
               icon={Bug}
               label="Issues found"
               value={data?.stats.issues}
               loading={isLoading}
             />
             <StatCard
+              index={2}
               icon={Gauge}
               label="Average risk"
               value={data?.stats.avgRisk ?? '—'}
@@ -64,6 +67,7 @@ export default function Demo() {
               loading={isLoading}
             />
             <StatCard
+              index={3}
               icon={ShieldCheck}
               label="Verified fixes"
               value={data?.stats.fixesVerified}

@@ -101,7 +101,7 @@ export default function RiskBreakdown({ breakdown, reasons = [], history }) {
                 </div>
                 <div className="mt-1 h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800" aria-hidden>
                   <div
-                    className={`h-1.5 rounded-full ${BAR(ratio)}`}
+                    className={`h-1.5 origin-left animate-grow-x rounded-full ${BAR(ratio)}`}
                     style={{ width: `${ratio * 100}%` }}
                   />
                 </div>

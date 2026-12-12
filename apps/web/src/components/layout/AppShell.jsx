@@ -35,11 +35,11 @@ function NavItems({ onNavigate }) {
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-orange-500"
+                  className="absolute inset-y-1.5 left-0 w-0.5 origin-center animate-[grow-y_0.35s_var(--ease-out-expo)_both] rounded-full bg-orange-500"
                 />
               )}
               <Icon
-                className={`h-4 w-4 ${isActive ? 'text-orange-600 dark:text-orange-400' : ''}`}
+                className={`h-4 w-4 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-orange-600 dark:text-orange-400' : ''}`}
                 aria-hidden="true"
               />
               {label}
@@ -139,12 +139,12 @@ export default function AppShell({ children }) {
             type="button"
             aria-label="Close menu"
             tabIndex={-1}
-            className="absolute inset-0 bg-zinc-900/40 backdrop-blur-sm dark:bg-black/60"
+            className="absolute inset-0 animate-fade-in bg-zinc-900/40 backdrop-blur-sm dark:bg-black/60"
             onClick={() => setOpen(false)}
           />
           <aside
             ref={drawer}
-            className="relative flex h-full w-72 flex-col border-r border-zinc-200 bg-white shadow-xl dark:border-zinc-800 dark:bg-zinc-950"
+            className="relative flex h-full w-72 animate-slide-in-left flex-col border-r border-zinc-200 bg-white shadow-xl dark:border-zinc-800 dark:bg-zinc-950"
           >
             <div className="flex h-16 items-center justify-between border-b border-zinc-200 px-5 dark:border-zinc-800">
               <Logo />
@@ -201,7 +201,7 @@ export default function AppShell({ children }) {
             type="button"
             onClick={onLogout}
             disabled={logout.isPending}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm text-zinc-700 shadow-sm hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-transparent dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
+            className="press inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-sm text-zinc-700 shadow-sm hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-transparent dark:text-zinc-300 dark:shadow-none dark:hover:bg-zinc-800"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">Log out</span>
@@ -214,7 +214,10 @@ export default function AppShell({ children }) {
         tabIndex={-1}
         className="mx-auto max-w-6xl px-4 py-6 outline-none sm:px-6 sm:py-8"
       >
-        {children}
+        {/* Re-keyed per page so each route fades in. */}
+        <div key={location.pathname} className="animate-fade-up">
+          {children}
+        </div>
       </main>
     </div>
   );

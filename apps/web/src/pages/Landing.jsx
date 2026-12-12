@@ -14,7 +14,9 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import PublicHeader from '../components/layout/PublicHeader.jsx';
 import SiteFooter from '../components/layout/SiteFooter.jsx';
+import Reveal from '../components/Reveal.jsx';
 import { useMe } from '../hooks/useAuth.js';
+import { stagger } from '../lib/motion.js';
 
 const STEPS = [
   {
@@ -66,10 +68,13 @@ const PRIVACY = [
 /** Static illustration of a review comment. Labeled as an example: not a real customer PR. */
 function ExampleComment() {
   return (
-    <figure className="relative mx-auto mt-14 max-w-3xl">
+    <figure
+      className="relative mx-auto mt-14 max-w-3xl animate-scale-in"
+      style={stagger(0, 0, 450)}
+    >
       <div
         aria-hidden="true"
-        className="absolute -inset-4 rounded-3xl bg-gradient-to-b from-orange-200/60 to-transparent blur-2xl dark:from-orange-500/10"
+        className="absolute -inset-4 animate-drift rounded-3xl bg-gradient-to-b from-orange-200/60 to-transparent blur-2xl dark:from-orange-500/10"
       />
       <div className="relative overflow-hidden rounded-2xl border border-zinc-200 bg-white text-left shadow-2xl shadow-zinc-900/10 dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/40">
         <div className="flex items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-950/60">
@@ -85,12 +90,15 @@ function ExampleComment() {
             41{' '}
           </span>
           {'for (let i = 0; i '}
-          <span className="rounded bg-red-100 px-0.5 text-red-800 dark:bg-red-500/20 dark:text-red-200">
+          <span className="rounded bg-red-100 px-0.5 text-red-800 ring-red-400/60 motion-safe:animate-[highlight_2.4s_ease-in-out_1.2s_2] dark:bg-red-500/20 dark:text-red-200">
             {'<='}
           </span>
           {' items.length; i++) {'}
         </pre>
-        <div className="mx-4 mb-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+        <div
+          className="mx-4 mb-4 animate-fade-up rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+          style={stagger(0, 0, 900)}
+        >
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 font-medium text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
               high
@@ -123,9 +131,9 @@ export default function Landing() {
   const loginFailed = params.get('login') === 'failed';
   const deleted = params.get('deleted') === '1';
   const primary =
-    'inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-5 py-3 font-medium text-zinc-950 shadow-lg shadow-orange-500/25 transition hover:-translate-y-px hover:bg-orange-400';
+    'group inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 px-5 py-3 font-medium text-zinc-950 shadow-lg shadow-orange-500/25 transition hover:-translate-y-px hover:bg-orange-400 hover:shadow-orange-500/40 active:translate-y-0 active:scale-[0.98]';
   const secondary =
-    'inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 font-medium text-zinc-800 shadow-sm transition hover:-translate-y-px hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800';
+    'inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-5 py-3 font-medium text-zinc-800 shadow-sm transition hover:-translate-y-px hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 active:translate-y-0 active:scale-[0.98]';
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -142,21 +150,33 @@ export default function Landing() {
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 -top-40 mx-auto h-96 max-w-3xl rounded-full bg-orange-300/30 blur-3xl dark:bg-orange-500/10"
+            className="pointer-events-none absolute inset-x-0 -top-40 mx-auto h-96 max-w-3xl animate-drift rounded-full bg-orange-300/30 blur-3xl dark:bg-orange-500/10"
           />
           <div className="relative mx-auto max-w-4xl px-4 pb-20 pt-16 text-center sm:pt-24">
-            <p className="mx-auto mb-6 inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white/80 px-3 py-1 text-xs font-medium text-zinc-600 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-orange-500" aria-hidden="true" />
+            <p
+              style={stagger(0)}
+              className="mx-auto mb-6 inline-flex animate-fade-up items-center gap-2 rounded-full border border-zinc-200 bg-white/80 px-3 py-1 text-xs font-medium text-zinc-600 shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-400"
+            >
+              <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-orange-500 opacity-75 motion-safe:animate-ping" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-orange-500" />
+              </span>
               Pre-merge review for GitHub pull requests
             </p>
-            <h1 className="text-4xl font-bold tracking-tight text-zinc-900 sm:text-6xl dark:text-zinc-50">
+            <h1
+              style={stagger(1)}
+              className="animate-fade-up text-4xl font-bold tracking-tight text-zinc-900 sm:text-6xl dark:text-zinc-50"
+            >
               Find the faultlines
               <br className="hidden sm:block" />{' '}
-              <span className="bg-gradient-to-r from-orange-600 to-amber-500 bg-clip-text text-transparent dark:from-orange-400 dark:to-amber-300">
+              <span className="animate-gradient-pan bg-gradient-to-r from-orange-600 via-amber-600 to-orange-600 bg-[length:200%_auto] bg-clip-text text-transparent dark:from-orange-400 dark:via-amber-300 dark:to-orange-400">
                 before they break.
               </span>
             </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-zinc-600 dark:text-zinc-400">
+            <p
+              style={stagger(2)}
+              className="mx-auto mt-6 max-w-2xl animate-fade-up text-lg leading-8 text-zinc-600 dark:text-zinc-400"
+            >
               Faultline reviews every pull request for leaked secrets, likely bugs and risky
               changes, and suggests fixes that are checked against your own tests.
             </p>
@@ -176,21 +196,35 @@ export default function Landing() {
                 Your account and data have been deleted.
               </p>
             )}
-            <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
+            <div
+              style={stagger(3)}
+              className="mt-10 flex animate-fade-up flex-col justify-center gap-3 sm:flex-row"
+            >
               {user ? (
                 <Link to="/repos" className={primary}>
-                  Install on GitHub <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Install on GitHub{' '}
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
                 </Link>
               ) : (
                 <Link to="/login?mode=signup" className={primary}>
-                  Get started free <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Get started free{' '}
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
                 </Link>
               )}
               <Link to="/demo" className={secondary}>
                 View the demo
               </Link>
             </div>
-            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
+            <p
+              style={stagger(4)}
+              className="mt-4 animate-fade-in text-xs text-zinc-500 dark:text-zinc-400"
+            >
               Free. No credit card, no subscription.
             </p>
             <ExampleComment />
@@ -202,20 +236,27 @@ export default function Landing() {
           className="border-y border-zinc-200 bg-zinc-50/70 dark:border-zinc-900 dark:bg-zinc-950"
         >
           <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-            <p className="text-center text-sm font-semibold text-orange-700 dark:text-orange-400">
+            <Reveal
+              as="p"
+              className="text-center text-sm font-semibold text-orange-700 dark:text-orange-400"
+            >
               How it works
-            </p>
-            <h2
+            </Reveal>
+            <Reveal
+              as="h2"
+              delay={60}
               id="how"
               className="mt-2 text-center text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50"
             >
               From pull request to reviewed in minutes
-            </h2>
+            </Reveal>
             <ol className="mt-12 grid gap-6 md:grid-cols-3">
               {STEPS.map(({ icon: Icon, title, text }, i) => (
-                <li
+                <Reveal
+                  as="li"
                   key={title}
-                  className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/50 dark:shadow-none"
+                  delay={i * 120}
+                  className="lift rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/50 dark:shadow-none"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-100 text-sm font-bold text-orange-800 dark:bg-orange-500/15 dark:text-orange-300">
@@ -225,37 +266,39 @@ export default function Landing() {
                   </div>
                   <h3 className="mt-5 font-semibold text-zinc-900 dark:text-zinc-100">{title}</h3>
                   <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">{text}</p>
-                </li>
+                </Reveal>
               ))}
             </ol>
           </div>
         </section>
 
         <section aria-labelledby="features" className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-          <h2
+          <Reveal
+            as="h2"
             id="features"
             className="text-center text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50"
           >
             Everything a pull request needs before merge
-          </h2>
+          </Reveal>
           <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {FEATURES.map(({ icon: Icon, title, text }) => (
-              <div
+            {FEATURES.map(({ icon: Icon, title, text }, i) => (
+              <Reveal
                 key={title}
-                className="group rounded-2xl border border-zinc-200 bg-white p-6 transition hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-lg hover:shadow-orange-500/5 dark:border-zinc-800 dark:bg-zinc-900/40 dark:hover:border-orange-500/40"
+                delay={i * 90}
+                className="lift group rounded-2xl border border-zinc-200 bg-white p-6 hover:border-orange-300 hover:shadow-lg hover:shadow-orange-500/5 dark:border-zinc-800 dark:bg-zinc-900/40 dark:hover:border-orange-500/40"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-100 text-orange-600 transition group-hover:bg-orange-100 dark:bg-zinc-800 dark:text-orange-400 dark:group-hover:bg-orange-500/15">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-100 text-orange-600 transition duration-300 group-hover:-rotate-6 group-hover:scale-110 group-hover:bg-orange-100 dark:bg-zinc-800 dark:text-orange-400 dark:group-hover:bg-orange-500/15">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <h3 className="mt-4 font-semibold text-zinc-900 dark:text-zinc-100">{title}</h3>
                 <p className="mt-1.5 text-sm leading-6 text-zinc-600 dark:text-zinc-400">{text}</p>
-              </div>
+              </Reveal>
             ))}
           </div>
         </section>
 
         <section aria-labelledby="privacy" className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
-          <div className="rounded-3xl border border-zinc-200 bg-gradient-to-br from-zinc-50 to-white p-8 sm:p-12 dark:border-zinc-800 dark:from-zinc-900 dark:to-zinc-950">
+          <Reveal className="rounded-3xl border border-zinc-200 bg-gradient-to-br from-zinc-50 to-white p-8 sm:p-12 dark:border-zinc-800 dark:from-zinc-900 dark:to-zinc-950">
             <div className="grid gap-8 lg:grid-cols-2 lg:items-center">
               <div>
                 <h2
@@ -270,27 +313,33 @@ export default function Landing() {
                 </p>
                 <Link
                   to="/legal/privacy"
-                  className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-orange-700 hover:text-orange-800 dark:text-orange-300 dark:hover:text-orange-200"
+                  className="group mt-4 inline-flex items-center gap-1 text-sm font-medium text-orange-700 hover:text-orange-800 dark:text-orange-300 dark:hover:text-orange-200"
                 >
-                  Read the Privacy Policy <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  Read the Privacy Policy{' '}
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
                 </Link>
               </div>
               <ul className="space-y-3">
-                {PRIVACY.map(({ icon: Icon, text }) => (
-                  <li
+                {PRIVACY.map(({ icon: Icon, text }, i) => (
+                  <Reveal
+                    as="li"
                     key={text}
-                    className="flex items-start gap-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300"
+                    delay={150 + i * 100}
+                    className="lift flex items-start gap-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-300"
                   >
                     <Icon
                       className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
                       aria-hidden="true"
                     />
                     {text}
-                  </li>
+                  </Reveal>
                 ))}
               </ul>
             </div>
-          </div>
+          </Reveal>
         </section>
       </main>
 
