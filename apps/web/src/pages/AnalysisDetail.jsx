@@ -12,6 +12,7 @@ import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import IssueCard from '../components/IssueCard.jsx';
 import AppShell from '../components/layout/AppShell.jsx';
+import RiskBreakdown from '../components/RiskBreakdown.jsx';
 import RiskGauge from '../components/RiskGauge.jsx';
 import { SEVERITY_STYLES, StatusBadge } from '../components/ui/Badges.jsx';
 import Card, { CardHeader } from '../components/ui/Card.jsx';
@@ -173,6 +174,14 @@ export default function AnalysisDetail() {
           </div>
         )}
       </Card>
+
+      {typeof a?.riskScore === 'number' && (
+        <RiskBreakdown
+          breakdown={a.riskBreakdown}
+          reasons={a.riskReasons}
+          history={a.riskHistory}
+        />
+      )}
 
       {a?.tools?.length > 0 && (
         <div className="mt-4 flex flex-wrap gap-2 text-xs" aria-label="Tool status">

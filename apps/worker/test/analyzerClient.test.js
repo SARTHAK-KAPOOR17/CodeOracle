@@ -49,6 +49,28 @@ describe('analyzer client', () => {
     expect(init.headers['x-internal-token']).toBe(INTERNAL);
   });
 
+  it('keeps a valid risk score and drops an invalid one without losing findings', async () => {
+    const risk = {
+      score: 72,
+      level: 'high',
+      factors: [{ name: 'hotspot', weight: 30, signal: 0.7, points: 21 }],
+      reasons: ['`src/payment.js` had 7 bug-fix commits in the last year'],
+      history: 'ok',
+    };
+    const body = { findings: [good], files_changed: 1, duration_ms: 5, risk };
+    const ok = await client(json(200, body)).analyzer.analyze({});
+    expect(ok.risk).toEqual(risk);
+
+    const bad = await client(
+      json(200, { ...body, risk: { ...risk, score: 900 } }),
+    ).analyzer.analyze({});
+    expect(bad.risk).toBeNull();
+    expect(bad.findings).toHaveLength(1);
+
+    const none = await client(json(200, { ...body, risk: null })).analyzer.analyze({});
+    expect(none.risk).toBeNull();
+  });
+
   it('classifies errors as retryable or not', async () => {
     const err502 = await client(json(502, { detail: 'git fetch failed' }))
       .analyzer.analyze({})

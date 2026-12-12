@@ -36,6 +36,19 @@ describe('withValidation', () => {
 });
 
 describe('worker loadConfig', () => {
+  it('defaults the risk thresholds and rejects warn >= fail', () => {
+    const base = {
+      INTERNAL_TOKEN: 'x'.repeat(32),
+      MONGODB_URI: 'mongodb://m/db',
+      GITHUB_APP_ID: '1',
+      GITHUB_APP_PRIVATE_KEY_BASE64: 'a2V5',
+    };
+    expect(loadConfig(base)).toMatchObject({ RISK_WARN_AT: 40, RISK_FAIL_AT: 70 });
+    expect(() => loadConfig({ ...base, RISK_WARN_AT: '70', RISK_FAIL_AT: '70' })).toThrow(
+      /RISK_WARN_AT: must be lower than RISK_FAIL_AT/,
+    );
+  });
+
   it('names each missing variable and says how to fix it', () => {
     const load = () =>
       loadConfig({ INTERNAL_TOKEN: 'x'.repeat(32), MONGODB_URI: 'mongodb://m/db' });

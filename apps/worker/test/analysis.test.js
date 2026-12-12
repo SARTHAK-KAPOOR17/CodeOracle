@@ -238,6 +238,110 @@ describe('analysis processor', () => {
   });
 });
 
+const RISK = {
+  score: 72,
+  level: 'high',
+  factors: [
+    { name: 'hotspot', weight: 30, signal: 0.7, points: 21 },
+    { name: 'churn', weight: 20, signal: 0.4, points: 8 },
+    { name: 'test_gap', weight: 20, signal: 1, points: 20 },
+    { name: 'static_severity', weight: 20, signal: 0.6, points: 12 },
+    { name: 'size', weight: 10, signal: 1, points: 10 },
+  ],
+  reasons: ['`src/payment.js` had 7 bug-fix commits in the last year'],
+  history: 'ok',
+};
+
+function riskDeps(options = {}) {
+  const d = deps(options);
+  d.analyzer.analyze = vi.fn(async () => ({ ...analyzerResult([finding()]), risk: RISK }));
+  return { ...d, webUrl: 'https://app.example.com' };
+}
+
+describe('risk score + check run (Day 7)', () => {
+  it('stores the score, adds it to the summary and publishes a failing check', async () => {
+    const a = await makeAnalysis();
+    const d = riskDeps();
+    await createAnalysisProcessor(d).process(jobData(a), { log });
+
+    const done = await Analysis.findById(a._id).lean();
+    expect(done.riskScore).toBe(72);
+    expect(done.riskBreakdown).toEqual({
+      hotspot: 21,
+      churn: 8,
+      testGap: 20,
+      staticSeverity: 12,
+      size: 10,
+    });
+    expect(done.riskReasons).toEqual(RISK.reasons);
+    expect(done.checkRunId).toBe(5000);
+
+    const [run] = d.octokit.state.checkRuns;
+    expect(run).toMatchObject({
+      owner: 'o',
+      repo: 'r',
+      name: 'Faultline Risk',
+      head_sha: SHA,
+      conclusion: 'failure',
+      details_url: `https://app.example.com/analyses/${a._id}`,
+    });
+    const summary = d.octokit.state.comments[0].body;
+    expect(summary).toContain('**Bug Risk Score: 72/100** 🔴 high');
+    expect(summary).toContain('had 7 bug-fix commits');
+    expect(summary).toContain(`[Open in Faultline](https://app.example.com/analyses/${a._id})`);
+  });
+
+  it('updates the same check run on a retry instead of adding a second one', async () => {
+    const a = await makeAnalysis();
+    const d = riskDeps();
+    const { process } = createAnalysisProcessor(d);
+    await process(jobData(a), { log });
+    await Analysis.updateOne({ _id: a._id }, { status: 'running' }); // simulate a retry
+    await process(jobData(a), { log });
+
+    expect(d.octokit.state.checkRuns).toHaveLength(1);
+    expect(d.octokit.state.checkRuns[0].updates).toBe(1);
+  });
+
+  it('uses the configured thresholds', async () => {
+    const a = await makeAnalysis();
+    const d = { ...riskDeps(), riskThresholds: { warnAt: 50, failAt: 80 } };
+    await createAnalysisProcessor(d).process(jobData(a), { log });
+    expect(d.octokit.state.checkRuns[0].conclusion).toBe('neutral');
+  });
+
+  it('completes with a clear error when the app may not create checks (403)', async () => {
+    const a = await makeAnalysis();
+    const octokit = fakeOctokit({
+      failCheck: Object.assign(new Error('Resource not accessible'), { status: 403 }),
+    });
+    await createAnalysisProcessor(riskDeps({ octokit })).process(jobData(a), { log });
+    const done = await Analysis.findById(a._id).lean();
+    expect(done.status).toBe('completed');
+    expect(done.riskScore).toBe(72);
+    expect(done.error).toMatch(/could not create the risk check \(403; needs Checks: write\)/);
+    expect(octokit.state.comments).toHaveLength(1); // the summary was still posted
+  });
+
+  it('retries when GitHub fails transiently while creating the check', async () => {
+    const a = await makeAnalysis();
+    const octokit = fakeOctokit({
+      failCheck: Object.assign(new Error('Bad gateway'), { status: 502 }),
+    });
+    await expect(
+      createAnalysisProcessor(riskDeps({ octokit })).process(jobData(a), { log }),
+    ).rejects.toThrow('Bad gateway');
+  });
+
+  it('publishes no check when the analyzer returned no score', async () => {
+    const a = await makeAnalysis();
+    const d = deps();
+    await createAnalysisProcessor(d).process(jobData(a), { log });
+    expect(d.octokit.state.checkRuns).toHaveLength(0);
+    expect(d.octokit.state.comments[0].body).not.toContain('Risk Score');
+  });
+});
+
 describe('estimateCost', () => {
   it('uses per-1M-token prices and is undefined without them', () => {
     const prices = { inputPerMTok: 0.3, outputPerMTok: 2.5 };

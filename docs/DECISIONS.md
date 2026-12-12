@@ -59,3 +59,13 @@ Each entry: decision, why, trade-off. Interviewers will ask about these — keep
 - **Redis requires a password** (`REDIS_PASSWORD`) even on the private Docker network, and runs as non-root with a read-only filesystem and no capabilities.
 - **Indexer memory is capped** at 50 MB of source per run.
 - **PR links are https-only** (validated on ingest, checked again before rendering).
+
+### D14. Bug Risk Score details (Day 7)
+The weights and caps are ARCHITECTURE §8. Choices the formula leaves open:
+- **History comes from the PR's base commit**, not its head: the score measures how fragile the code being changed has been; the PR's own commits are covered by `size`. Windows (12 months, 90 days) are counted back from the base commit's date, so a re-run gives the same score.
+- **No extra fetch.** The analysis checkout is already a blobless fetch of base and head with full history. The hotspot log (`--name-only`) needs only commits and trees. The churn log (`--numstat`) fetches the blobs it needs on demand, so it is limited to 90 days, the PR's 50 most-changed source files and a 60 s timeout. If either log fails, the score is still returned with hotspot and churn at 0, `history: "unavailable"` and `tools[risk] = failed`.
+- **Bug-fix messages** match `fix/fixes/fixed, bug(s), hotfix(es), patch/patches/patched, issue(s)` as whole words. The plan's `\b(fix|bug|hotfix|patch|issue)\b` misses "Fixes #12" and "fixed"; "debugger" or "prefix" still do not match. Merge commits are not counted.
+- **Which files count:** hotspot and churn use source files only (code extensions, not tests). Size ignores lockfiles. Test gap: no source changed → 0; sources changed and no test → 1; some tests changed but a source file has no test with the same name (`orders.js` ↔ `orders.test.js`, `test_orders.py`) → 0.5.
+- **`staticSeverity` counts every finding on the changed lines**, including the LLM's, since they are reported the same way.
+- **Rounding is half up** (40.5 → 41), matching JavaScript's `Math.round` in the dashboard; Python's `round` would give 40.
+- **The check never blocks on its own failure:** no Checks permission (403) is reported on the analysis, transient GitHub errors retry the job. Whether a `failure` conclusion blocks merging is up to the repo's branch protection.

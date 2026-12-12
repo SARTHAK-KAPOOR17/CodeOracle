@@ -10,6 +10,7 @@ from app import pipeline
 from app.findings import make_finding
 from app.git_ops import ChangedFile, GitError, auth_env, redact
 from app.main import create_app
+from app.risk.history import FileHistory
 from app.subprocess_utils import CommandTimeout, run_command
 from app.tools import ToolError
 
@@ -40,6 +41,11 @@ def fake_repo(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
     monkeypatch.setattr(pipeline, "checkout", fake_checkout)
     monkeypatch.setattr(pipeline, "changed_files", fake_changed)
+
+    async def fake_history(repo, token, base, paths):
+        return {p: FileHistory(bugfix_commits=4, churn=100) for p in paths}
+
+    monkeypatch.setattr(pipeline, "collect_history", fake_history)
     return tmp_path
 
 
@@ -98,7 +104,20 @@ def test_analyze_returns_changed_line_findings_and_tool_status(
     assert res.status_code == 200
     data = res.json()
     assert [f["line_start"] for f in data["findings"]] == [4]
-    assert data["risk"] is None
+    # hotspot 4/10*30 = 12, churn 100/500*20 = 4, no test changed = 20, one high = 4, size 0
+    risk = data["risk"]
+    assert risk["score"] == 40
+    assert risk["level"] == "medium"
+    assert {f["name"]: f["points"] for f in risk["factors"]} == {
+        "hotspot": 12.0,
+        "churn": 4.0,
+        "test_gap": 20.0,
+        "static_severity": 4.0,
+        "size": 0.0,
+    }
+    assert risk["reasons"][0] == "1 source file changed with no test changes"
+    assert "`src/user.js` had 4 bug-fix commits in the last year" in risk["reasons"]
+    assert risk["history"] == "ok"
     assert data["files_changed"] == 1
     status = {t["name"]: t["status"] for t in data["tools"]}
     assert status == {
@@ -107,6 +126,7 @@ def test_analyze_returns_changed_line_findings_and_tool_status(
         "semgrep": "timeout",
         "rag": "skipped",
         "llm": "skipped",
+        "risk": "ok",
     }
     assert GH_TOKEN not in res.text
 

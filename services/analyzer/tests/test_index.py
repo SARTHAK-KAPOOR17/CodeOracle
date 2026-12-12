@@ -213,7 +213,9 @@ def test_related_callers_reach_the_review_prompt(pr_checkout: Path) -> None:
     llm = CapturingLlm()
     res = _analyze(llm, (FakeEmbedder(), store))
     status = {t.name: t.status for t in res.tools}
-    assert status == {"rag": "ok", "llm": "ok"}
+    # The fake checkout is not a git repository: history fails, the score is still returned.
+    assert status == {"rag": "ok", "llm": "ok", "risk": "failed"}
+    assert res.risk is not None and res.risk.history == "unavailable"
     [prompt] = llm.prompts
     related = prompt.split("## Related code")[1].split("## Diff")[0]
     assert "src/cart.js — renderCart" in related

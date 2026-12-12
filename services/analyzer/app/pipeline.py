@@ -1,4 +1,5 @@
-"""PR analysis: checkout -> diff -> static tools (parallel) -> related code -> LLM review."""
+"""PR analysis: checkout -> diff -> static tools + git history (parallel) -> related code ->
+LLM review -> risk score."""
 
 import asyncio
 import time
@@ -9,10 +10,10 @@ import structlog
 
 from app.config import Settings
 from app.findings import dedupe, on_changed_lines
-from app.git_ops import ChangedFile, changed_files, checkout, select_analyzable
+from app.git_ops import ChangedFile, GitError, changed_files, checkout, select_analyzable
 from app.llm.client import GeminiClient, LlmClient
 from app.llm.review import RelatedFn, review
-from app.metrics import RAG_CONTEXT_ITEMS, STAGE_DURATION, STAGE_TOTAL
+from app.metrics import RAG_CONTEXT_ITEMS, RISK_SCORE, STAGE_DURATION, STAGE_TOTAL
 from app.models import AnalyzeRequest, AnalyzeResponse, Finding, LlmTokens, ToolRun
 from app.rag.chunker import Chunk
 from app.rag.context import (
@@ -25,6 +26,8 @@ from app.rag.context import (
 from app.rag.embed import Embedder, EmbeddingError
 from app.rag.services import build_rag
 from app.rag.store import ChunkStore
+from app.risk.history import MAX_HISTORY_FILES, FileHistory, collect_history
+from app.risk.score import ChangedPath, compute_risk, history_paths
 from app.subprocess_utils import CommandTimeout
 from app.tools import ToolError, eslint, gitleaks, semgrep
 
@@ -81,6 +84,20 @@ def build_llm(settings: Settings) -> LlmClient | None:
 
 def _skipped(name: str, reason: str) -> ToolRun:
     return ToolRun(name=name, status="skipped", duration_ms=0, error=reason)  # type: ignore[arg-type]
+
+
+HistoryFn = Callable[[Path, str, str, list[str]], Awaitable[dict[str, FileHistory]]]
+
+
+async def run_history(
+    collect: HistoryFn, repo: Path, token: str, base_sha: str, paths: list[str]
+) -> tuple[str | None, dict[str, FileHistory] | None]:
+    """Git history for the risk score. Returns (error, history); history is None on failure."""
+    try:
+        return None, await collect(repo, token, base_sha, paths)
+    except (GitError, OSError, ValueError) as err:
+        log.warning("git history unavailable", error=str(err)[:300])
+        return f"git history unavailable: {str(err)[:200]}", None
 
 
 async def run_rag(
@@ -183,10 +200,12 @@ async def analyze(
     tools: dict[str, ToolFn] | None = None,
     llm: LlmClient | None = None,
     rag: tuple[Embedder, ChunkStore] | None = None,
+    history: HistoryFn | None = None,
 ) -> AnalyzeResponse:
     tools = tools if tools is not None else build_tools(settings)
     llm = llm if llm is not None else build_llm(settings)
     rag = rag if rag is not None else build_rag(settings)
+    history = history if history is not None else collect_history
     token = req.token.get_secret_value()
     t0 = time.perf_counter()
 
@@ -200,8 +219,17 @@ async def analyze(
         _record("diff", "success", started)
         log.info("diff computed", files_changed=len(files), files_analyzed=len(targets))
 
-        results = await asyncio.gather(
-            *(run_tool(name, fn, repo, targets) for name, fn in tools.items())
+        changed_paths = [ChangedPath(f.path, f.lines_added, f.lines_deleted) for f in files]
+        risk_started = time.perf_counter()
+        (history_error, file_history), *results = await asyncio.gather(
+            run_history(
+                history,
+                repo,
+                token,
+                req.base_sha,
+                history_paths(changed_paths, MAX_HISTORY_FILES),
+            ),
+            *(run_tool(name, fn, repo, targets) for name, fn in tools.items()),
         )
         # Related code only helps the LLM review; parse the head versions while checked out.
         changed = changed_functions(targets, repo) if llm is not None and rag is not None else []
@@ -212,11 +240,23 @@ async def analyze(
     else:
         rag_run, related = await run_rag(rag, req, changed, settings)
     llm_run, llm_findings, tokens = await run_llm(llm, req, targets, static, settings, related)
+    findings = dedupe([*static, *llm_findings])
+
+    # Scored on every changed file (not only the analyzable ones): a big or untested change
+    # is risky whatever language it is in.
+    risk = compute_risk(changed_paths, findings, file_history)
+    RISK_SCORE.observe(risk.score)
+    ms = _record("risk", "failed" if history_error else "success", risk_started)
+    risk_run = ToolRun(
+        name="risk", status="failed" if history_error else "ok", duration_ms=ms, error=history_error
+    )
+    log.info("risk scored", score=risk.score, level=risk.level, history=risk.history)
 
     return AnalyzeResponse(
-        findings=dedupe([*static, *llm_findings]),
+        findings=findings,
+        risk=risk,
         files_changed=len(files),
         llm_tokens=tokens,
         duration_ms=round((time.perf_counter() - t0) * 1000),
-        tools=[*(run for run, _ in results), rag_run, llm_run],
+        tools=[*(run for run, _ in results), rag_run, llm_run, risk_run],
     )

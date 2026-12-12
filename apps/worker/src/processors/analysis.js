@@ -1,6 +1,14 @@
 import { UnrecoverableError } from 'bullmq';
 import { Analysis, Issue, Repo, SEVERITIES, mongoose } from '@faultline/shared/models';
+import {
+  DEFAULT_THRESHOLDS,
+  buildCheckRun,
+  riskLevel,
+  toStoredRisk,
+  upsertCheckRun,
+} from '../github/checks.js';
 import { formatSummary, postReview, upsertSummary } from '../github/comments.js';
+import { riskScore as riskScoreMetric } from '../metrics.js';
 
 const MAX_ERROR_LENGTH = 500;
 const MAX_PR_BODY = 4000;
@@ -53,9 +61,21 @@ function splitRepo(fullName) {
  *   1. analyze (installation token -> analyzer) and store issues   [checkpoint: analyzedAt]
  *   2. post one PR review with inline comments                      [checkpoint: reviewPostedAt]
  *   3. create/update the summary comment                            [summaryCommentId]
+ *   4. create/update the "Faultline Risk" check run                 [checkRunId]
  * Each checkpoint makes retries cheap and idempotent: no second LLM call, no duplicate review.
  */
-export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing, enqueueIndex }) {
+export function createAnalysisProcessor({
+  githubApp,
+  analyzer,
+  appId,
+  pricing,
+  enqueueIndex,
+  webUrl,
+  riskThresholds = DEFAULT_THRESHOLDS,
+}) {
+  const detailsUrlFor = (analysis) =>
+    webUrl ? new URL(`/analyses/${analysis._id}`, webUrl).toString() : undefined;
+
   /** First analysis of a repo without an index: queue indexing so later reviews get context. */
   async function ensureIndexed(analysis, data, log) {
     if (!enqueueIndex) return;
@@ -129,10 +149,13 @@ export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing, e
       status: t.status,
       error: t.error ?? undefined,
     }));
+    const risk = toStoredRisk(result.risk);
+    if (risk) riskScoreMetric.observe(risk.riskScore);
     await Analysis.updateOne(
       { _id: analysis._id },
       {
         $set: {
+          ...risk,
           counts: countBySeverity(result.findings),
           llmTokens: result.llm_tokens,
           costUsd: estimateCost(result.llm_tokens, pricing),
@@ -142,7 +165,12 @@ export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing, e
       },
     );
     log.info(
-      { issues: issues.length, filesChanged: result.files_changed, llmTokens: result.llm_tokens },
+      {
+        issues: issues.length,
+        filesChanged: result.files_changed,
+        llmTokens: result.llm_tokens,
+        riskScore: risk?.riskScore,
+      },
       'analysis stored',
     );
     return { tools, llmTokens: result.llm_tokens };
@@ -200,6 +228,15 @@ export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing, e
       inline: issues.filter((i) => i.postedInline),
       tools: meta.tools ?? [],
       llmTokens: meta.llmTokens,
+      risk:
+        typeof analysis.riskScore === 'number'
+          ? {
+              score: analysis.riskScore,
+              level: riskLevel(analysis.riskScore, riskThresholds),
+              reasons: analysis.riskReasons,
+            }
+          : undefined,
+      detailsUrl: detailsUrlFor(analysis),
     });
     const summaryCommentId = await upsertSummary(octokit, {
       owner,
@@ -210,6 +247,27 @@ export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing, e
       appId,
     });
     await Analysis.updateOne({ _id: analysis._id }, { $set: { summaryCommentId } });
+  }
+
+  /** The risk score as a check on the PR's head commit. */
+  async function publishCheck(analysis, data, octokit, log) {
+    if (typeof analysis.riskScore !== 'number') return;
+    const { owner, repo } = splitRepo(data.repoFullName);
+    const run = buildCheckRun(analysis, {
+      headSha: data.headSha,
+      detailsUrl: detailsUrlFor(analysis),
+      thresholds: riskThresholds,
+    });
+    const checkRunId = await upsertCheckRun(octokit, {
+      owner,
+      repo,
+      checkRunId: analysis.checkRunId,
+      run,
+    });
+    if (checkRunId !== analysis.checkRunId) {
+      await Analysis.updateOne({ _id: analysis._id }, { $set: { checkRunId } });
+    }
+    log.info({ riskScore: analysis.riskScore, conclusion: run.conclusion }, 'risk check published');
   }
 
   async function process(data, { log }) {
@@ -247,15 +305,25 @@ export function createAnalysisProcessor({ githubApp, analyzer, appId, pricing, e
       : await analyzeAndStore(analysis, data, octokit, log);
     const current = await Analysis.findById(analysis._id).lean();
 
-    let publishError;
+    const publishErrors = [];
     try {
       await publish(current, data, octokit, meta, log);
     } catch (err) {
       // Missing permissions will not fix themselves: keep the results, report, don't retry.
       if (!isPermanentGitHubError(err)) throw err;
-      publishError = `could not post PR comments (${err.status}); check the app's permissions`;
+      publishErrors.push(`could not post PR comments (${err.status})`);
       log.warn({ status: err.status }, 'PR comments not posted');
     }
+    try {
+      await publishCheck(current, data, octokit, log);
+    } catch (err) {
+      if (!isPermanentGitHubError(err)) throw err;
+      publishErrors.push(`could not create the risk check (${err.status}; needs Checks: write)`);
+      log.warn({ status: err.status }, 'risk check not published');
+    }
+    const publishError = publishErrors.length
+      ? `${publishErrors.join('; ')}; check the app's permissions`
+      : undefined;
 
     const completedAt = new Date();
     const durationMs = completedAt - (current.startedAt ?? new Date(started));

@@ -53,6 +53,9 @@ const analysis = (over = {}) => ({
   headSha: 'a'.repeat(40),
   status: 'completed',
   riskScore: 72,
+  riskBreakdown: { hotspot: 21, churn: 8, testGap: 20, staticSeverity: 12, size: 10.5 },
+  riskReasons: ['`src/payment.js` had 7 bug-fix commits in the last year', '<b>not html</b>'],
+  riskHistory: 'ok',
   issuesCount: 3,
   durationMs: 2100,
   llmTokens: { input: 1200, output: 300 },
@@ -248,6 +251,27 @@ describe('analysis detail', () => {
     expect(screen.getByText('Confidence 80%')).toBeTruthy();
   });
 
+  it('explains the risk score with reasons and factor bars', async () => {
+    renderAt('/analyses/a1', me, { '/api/analyses/a1': detail() });
+    const reasons = await screen.findByRole('list', { name: 'Top risk reasons' });
+    expect(reasons.querySelector('code').textContent).toBe('src/payment.js');
+    expect(reasons.textContent).toContain('had 7 bug-fix commits in the last year');
+    expect(reasons.querySelector('b')).toBeNull(); // reasons are text, never HTML
+    expect(reasons.textContent).toContain('<b>not html</b>');
+    const factors = screen.getByRole('list', { name: 'Risk factors' });
+    expect(factors.textContent).toContain('Hotspot21 / 30');
+    expect(factors.textContent).toContain('Change size10 / 10'); // capped at the weight
+    expect(screen.queryByText(/Git history could not be read/)).toBeNull();
+  });
+
+  it('warns when git history was unavailable', async () => {
+    renderAt('/analyses/a1', me, {
+      '/api/analyses/a1': detail({ riskHistory: 'unavailable', riskReasons: [] }),
+    });
+    expect(await screen.findByText(/Git history could not be read/)).toBeTruthy();
+    expect(screen.getByText('Nothing in this change stands out as risky.')).toBeTruthy();
+  });
+
   it('re-runs the analysis with a JSON POST', async () => {
     const fetchMock = renderAt('/analyses/a1', me, {
       '/api/analyses/a1': detail(),
@@ -272,6 +296,7 @@ describe('analysis detail', () => {
     const button = await screen.findByRole('button', { name: /Analyzing/ });
     expect(button.disabled).toBe(true);
     expect(screen.getByRole('img', { name: 'Risk score not available yet' })).toBeTruthy();
+    expect(screen.queryByText('Why this risk score')).toBeNull();
   });
 });
 

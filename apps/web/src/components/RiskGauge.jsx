@@ -2,7 +2,7 @@ import { riskLevel } from '../lib/format.js';
 
 const COLORS = { low: '#34d399', medium: '#fbbf24', high: '#f87171', none: '#52525b' };
 
-/** Half-circle 0–100 gauge. Shows a placeholder until the risk score exists (Day 7). */
+/** Half-circle 0–100 gauge. Shows a placeholder while the analysis has no score yet. */
 export default function RiskGauge({ score }) {
   const level = riskLevel(score);
   const value = level === 'none' ? 0 : Math.max(0, Math.min(100, score));
