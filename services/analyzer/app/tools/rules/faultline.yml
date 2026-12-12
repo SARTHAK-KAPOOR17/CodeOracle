@@ -1,0 +1,160 @@
+# Faultline's own Semgrep rules for JavaScript and TypeScript.
+# Written for this project and licensed with it. They replace the Semgrep Registry packs
+# (p/javascript, p/secrets), whose "Semgrep Rules License v1.0" allows use "only for your own
+# internal business purposes" and not to "make them available to others as a service".
+# Secrets are covered by Gitleaks (MIT).
+rules:
+  - id: faultline.js.eval-dynamic
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "eval() runs a string built at runtime as code. If any part comes from input, it is code injection."
+    metadata: { category: security, cwe: "CWE-95" }
+    patterns:
+      - pattern: 'eval($X)'
+      - pattern-not: 'eval("...")'
+
+  - id: faultline.js.new-function-dynamic
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "new Function() compiles a string at runtime. If any part comes from input, it is code injection."
+    metadata: { category: security, cwe: "CWE-95" }
+    patterns:
+      - pattern-either:
+          - pattern: 'new Function(..., $X)'
+          - pattern: 'Function(..., $X)'
+      - pattern-not: 'new Function(..., "...")'
+      - pattern-not: 'Function(..., "...")'
+
+  - id: faultline.js.child-process-shell-injection
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "A shell command is built from variables. Use execFile/spawn with an argument array instead of exec with string building."
+    metadata: { category: security, cwe: "CWE-78" }
+    pattern-either:
+      - pattern: '$CP.exec(`...${$X}...`, ...)'
+      - pattern: '$CP.exec($A + $B, ...)'
+      - pattern: '$CP.execSync(`...${$X}...`, ...)'
+      - pattern: '$CP.execSync($A + $B, ...)'
+      - pattern: 'exec(`...${$X}...`, ...)'
+      - pattern: 'exec($A + $B, ...)'
+      - pattern: 'execSync(`...${$X}...`, ...)'
+      - pattern: 'execSync($A + $B, ...)'
+      - pattern: '$CP.spawn($CMD, $ARGS, {..., shell: true, ...})'
+
+  - id: faultline.js.sql-string-building
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "SQL is built by string concatenation or interpolation. Use parameterized queries."
+    metadata: { category: security, cwe: "CWE-89" }
+    pattern-either:
+      - pattern: '$DB.query(`...${$X}...`, ...)'
+      - pattern: '$DB.query("..." + $X, ...)'
+      - pattern: '$DB.query($X + "...", ...)'
+      - pattern: '$DB.execute(`...${$X}...`, ...)'
+      - pattern: '$DB.execute("..." + $X, ...)'
+      - pattern: '$DB.raw(`...${$X}...`, ...)'
+      - pattern: '$DB.raw("..." + $X, ...)'
+
+  - id: faultline.js.inner-html-dynamic
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Assigning a non-constant value to innerHTML/outerHTML can lead to XSS. Use textContent or sanitize first."
+    metadata: { category: security, cwe: "CWE-79" }
+    patterns:
+      - pattern-either:
+          - pattern: '$EL.innerHTML = $X'
+          - pattern: '$EL.outerHTML = $X'
+          - pattern: '$EL.insertAdjacentHTML($POS, $X)'
+          - pattern: 'document.write($X)'
+      - pattern-not: '$EL.innerHTML = "..."'
+      - pattern-not: '$EL.outerHTML = "..."'
+      - pattern-not: '$EL.insertAdjacentHTML($POS, "...")'
+      - pattern-not: 'document.write("...")'
+
+  - id: faultline.react.dangerously-set-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "dangerouslySetInnerHTML with a non-constant value can lead to XSS. Sanitize the HTML first."
+    metadata: { category: security, cwe: "CWE-79" }
+    patterns:
+      - pattern: "{dangerouslySetInnerHTML: {__html: $X}}"
+      - pattern-not: "{dangerouslySetInnerHTML: {__html: \"...\"}}"
+
+  - id: faultline.js.tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "TLS certificate verification is turned off, which allows man-in-the-middle attacks."
+    metadata: { category: security, cwe: "CWE-295" }
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: 'process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"'
+      - pattern: 'process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"'
+
+  - id: faultline.js.jwt-hardcoded-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "A JWT is signed or verified with a secret written in the code. Load it from configuration."
+    metadata: { category: security, cwe: "CWE-798" }
+    pattern-either:
+      - pattern: '$JWT.sign($P, "...", ...)'
+      - pattern: '$JWT.verify($T, "...", ...)'
+
+  - id: faultline.js.jwt-none-algorithm
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: "Accepting the \"none\" algorithm lets anyone forge tokens."
+    metadata: { category: security, cwe: "CWE-347" }
+    pattern: '$JWT.verify($T, $K, {..., algorithms: [..., "none", ...], ...})'
+
+  - id: faultline.js.weak-hash
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "MD5 and SHA-1 are broken for security use (passwords, signatures, tokens). Use SHA-256 or better, or a password hash."
+    metadata: { category: security, cwe: "CWE-328" }
+    pattern-either:
+      - pattern: '$CRYPTO.createHash("md5")'
+      - pattern: '$CRYPTO.createHash("sha1")'
+
+  - id: faultline.js.insecure-random-token
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Math.random() is not cryptographically secure. Use crypto.randomBytes or crypto.randomUUID for tokens and ids."
+    metadata: { category: security, cwe: "CWE-338" }
+    patterns:
+      - pattern: 'Math.random()'
+      - pattern-inside: |
+          $NAME = <... Math.random() ...>
+      - metavariable-regex:
+          metavariable: $NAME
+          regex: (?i).*(token|secret|password|nonce|salt|session|otp|apikey|api_key).*
+
+  - id: faultline.express.open-redirect
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "Redirecting to a URL taken from the request allows open redirects. Check it against an allowlist."
+    metadata: { category: security, cwe: "CWE-601" }
+    pattern-either:
+      - pattern: '$RES.redirect($REQ.query.$P)'
+      - pattern: '$RES.redirect($REQ.body.$P)'
+      - pattern: '$RES.redirect($REQ.params.$P)'
+
+  - id: faultline.js.path-traversal-from-request
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "A file path comes from the request. Normalize it and check it stays inside the intended directory."
+    metadata: { category: security, cwe: "CWE-22" }
+    pattern-either:
+      - pattern: '$FS.readFile($REQ.$SRC.$P, ...)'
+      - pattern: '$FS.readFileSync($REQ.$SRC.$P, ...)'
+      - pattern: '$FS.createReadStream($REQ.$SRC.$P, ...)'
+      - pattern: '$RES.sendFile($REQ.$SRC.$P, ...)'
+      - pattern: '$PATH.join(..., $REQ.$SRC.$P, ...)'
+
+  - id: faultline.js.cors-any-origin-with-credentials
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: "CORS reflects any origin while allowing credentials, so any website can make authenticated requests."
+    metadata: { category: security, cwe: "CWE-942" }
+    pattern-either:
+      - pattern: "cors({..., origin: true, ..., credentials: true, ...})"
+      - pattern: "cors({..., credentials: true, ..., origin: true, ...})"

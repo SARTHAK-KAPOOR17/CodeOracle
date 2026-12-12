@@ -5,7 +5,7 @@ import pytest
 os.environ.setdefault("INTERNAL_TOKEN", "t" * 32)
 os.environ.setdefault("NODE_ENV", "test")
 # Tests never reach Gemini, even on a machine whose shell has a real key.
-for _var in ("GEMINI_API_KEY", "LLM_MODEL", "EMBEDDING_MODEL", "MONGODB_URI"):
+for _var in ("GEMINI_API_KEY", "LLM_MODEL", "EMBEDDING_MODEL", "MONGODB_URI", "GEMINI_PAID_TIER"):
     os.environ.pop(_var, None)
 
 

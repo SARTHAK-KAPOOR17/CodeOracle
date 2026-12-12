@@ -1,4 +1,4 @@
-"""Semgrep (p/javascript + p/secrets by default) on changed files."""
+"""Semgrep (Faultline's bundled ruleset by default, see rules/faultline.yml) on changed files."""
 
 import json
 import tempfile
