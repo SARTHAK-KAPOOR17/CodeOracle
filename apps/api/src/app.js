@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { createGitHubApp } from '@faultline/shared/github';
 import { LIMITS, rateLimit } from './lib/rateLimit.js';
+import { serializeRequest } from './logger.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { requireTerms } from './middleware/requireTerms.js';
 import { mongoUserRepo } from './models/User.js';
@@ -62,6 +63,8 @@ export function createApp({
         return id;
       },
       autoLogging: { ignore: (req) => req.url === '/api/health' },
+      // OAuth callbacks carry a one-time `code` and `state` in the URL: never log them.
+      serializers: { req: serializeRequest },
     }),
   );
   app.use(cors({ origin: config.WEB_URL, credentials: true }));
