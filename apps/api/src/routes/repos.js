@@ -183,7 +183,7 @@ export function reposRouter({ config, queues, rateLimitStore = null }) {
         a.file.localeCompare(b.file) ||
         a.lineStart - b.lineStart,
     );
-    const fixes = await Fix.find({ analysisId: analysis._id }).sort({ createdAt: 1 }).lean();
+    const fixes = await Fix.find({ analysisId: analysis._id }).sort({ createdAt: 1, _id: 1 }).lean();
     res.json({
       analysis: toAnalysis(analysis),
       repo: toRepo(repo),
