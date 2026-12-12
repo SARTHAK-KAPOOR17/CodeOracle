@@ -1,0 +1,18 @@
+# Cloudflare Tunnel routes for production (docs/DEPLOYMENT.md, step 5).
+#
+# docker-compose.prod.yml runs a *remotely managed* tunnel with TUNNEL_TOKEN, so these routes
+# are entered as "Public hostnames" in Cloudflare Zero Trust -> Networks -> Tunnels, not read
+# from this file. It is kept as the single written record of what must be routed, and works
+# as-is for a locally managed tunnel (cloudflared tunnel --config infra/cloudflared/config.yml run).
+#
+# Only these two services are reachable from the internet. analyzer, redis, prometheus,
+# docker-proxy and the :9464 metrics ports are never routed.
+tunnel: faultline
+credentials-file: /etc/cloudflared/faultline.json
+
+ingress:
+  - hostname: api.example.com # API + GitHub webhooks (/api/webhooks/github)
+    service: http://api:4000
+  - hostname: grafana.example.com # protect with a Cloudflare Access policy as well
+    service: http://grafana:3000
+  - service: http_status:404
