@@ -59,6 +59,13 @@ def history_paths(changed: Sequence[ChangedPath], limit: int) -> list[str]:
     return [c.path for c in sources[:limit]]
 
 
+def _code(path: str) -> str:
+    """A repo path as a Markdown code span. Paths come from the PR, so a backtick or line
+    break in a file name must not end the span and let the rest render as Markdown."""
+    clean = path.replace("`", "'").replace("\r", " ").replace("\n", " ")
+    return f"`{clean[:200]}`"
+
+
 def _plural(n: int, word: str) -> str:
     return f"{n} {word}{'' if n == 1 else 's'}"
 
@@ -69,7 +76,7 @@ def _hotspot(history: dict[str, FileHistory]) -> tuple[float, str | None]:
     path, h = max(history.items(), key=lambda kv: (kv[1].bugfix_commits, kv[0]))
     if not h.bugfix_commits:
         return 0.0, None
-    reason = f"`{path}` had {_plural(h.bugfix_commits, 'bug-fix commit')} in the last year"
+    reason = f"{_code(path)} had {_plural(h.bugfix_commits, 'bug-fix commit')} in the last year"
     return min(h.bugfix_commits, HOTSPOT_CAP) / HOTSPOT_CAP, reason
 
 
@@ -81,11 +88,11 @@ def _churn(history: dict[str, FileHistory]) -> tuple[float, str | None]:
         return 0.0, None
     path, top = max(history.items(), key=lambda kv: (kv[1].churn, kv[0]))
     if len(history) == 1:
-        reason = f"`{path}` changed {_plural(top.churn, 'line')} in the last 90 days"
+        reason = f"{_code(path)} changed {_plural(top.churn, 'line')} in the last 90 days"
     else:
         reason = (
             f"Changed files averaged {_plural(round(avg), 'changed line')} in the last 90 days "
-            f"(most: `{path}`, {top.churn})"
+            f"(most: {_code(path)}, {top.churn})"
         )
     return min(avg, CHURN_CAP) / CHURN_CAP, reason
 
@@ -101,8 +108,8 @@ def _test_gap(changed: Sequence[ChangedPath]) -> tuple[float, str | None]:
     untested = [s for s in sources if subject(s) not in tested]
     if not untested:
         return 0.0, None
-    more = f" and {len(untested) - 1} more" if len(untested) > 1 else ""
-    return 0.5, f"`{untested[0]}`{more} changed without a matching test change"
+    more = f" and {_plural(len(untested) - 1, 'more file')}" if len(untested) > 1 else ""
+    return 0.5, f"Tests changed, but none named after {_code(untested[0])}{more}"
 
 
 def _static_severity(findings: Iterable[Finding]) -> tuple[float, str | None]:

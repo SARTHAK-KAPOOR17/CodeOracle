@@ -130,8 +130,16 @@ def test_reason_wording() -> None:
         [finding("critical"), finding("high"), finding("high")],
         {"src/a.js": FileHistory(1, 50), "src/b.js": FileHistory(0, 150)},
     )
-    assert "`src/a.js` and 1 more changed without a matching test change" in risk.reasons
+    assert "Tests changed, but none named after `src/a.js` and 1 more file" in risk.reasons
     assert "Analysis found 1 critical and 2 high issues in the changed lines" in risk.reasons
+
+
+def test_paths_cannot_break_out_of_their_code_span() -> None:
+    evil = "src/a`[click](https://evil.example)`\n# x.js"
+    risk = compute_risk([cp(evil)], [], {evil: FileHistory(bugfix_commits=3)})
+    hotspot = next(r for r in risk.reasons if "bug-fix" in r)
+    assert hotspot.count("`") == 2 and hotspot.startswith("`src/a'[click]")
+    assert "\n" not in hotspot
 
 
 @pytest.mark.parametrize(

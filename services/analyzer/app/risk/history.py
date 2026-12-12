@@ -79,6 +79,9 @@ async def collect_history(
                 "log",
                 "--no-merges",
                 "--no-renames",
+                # The PR controls .gitattributes: never run external diff or textconv drivers.
+                "--no-ext-diff",
+                "--no-textconv",
                 f"--max-count={MAX_LOG_COMMITS}",
                 *args,
                 base_sha,
