@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import { HttpError } from '../lib/errors.js';
+import { LIMITS } from '../lib/rateLimit.js';
 import { verifyWebhookSignature } from '../lib/webhookSignature.js';
 import { WEBHOOK_HANDLERS } from '../services/webhookHandlers.js';
 
@@ -10,8 +11,23 @@ const DELIVERY_RE = /^[\w-]{1,64}$/;
  * POST /api/webhooks/github. Must be mounted before express.json(): the HMAC is computed
  * over the raw bytes, and the body is parsed only after the signature checks out.
  */
-export function webhooksRouter({ config, queues, handlers = WEBHOOK_HANDLERS }) {
+export function webhooksRouter({ config, queues, handlers = WEBHOOK_HANDLERS, rateLimitStore }) {
   const router = Router();
+  const { limit, windowSec } = LIMITS.webhookInvalid;
+
+  // Webhooks are exempt from the API limits (GitHub sends bursts), but a client that keeps
+  // sending bad signatures is blocked: it is probing the secret. Fails open if Redis is down.
+  async function blocked(req) {
+    if (!rateLimitStore) return false;
+    try {
+      return (await rateLimitStore.peek(`webhook-invalid:${req.ip}`)) >= limit;
+    } catch {
+      return false;
+    }
+  }
+  async function countInvalid(req) {
+    await rateLimitStore?.hit(`webhook-invalid:${req.ip}`, windowSec).catch(() => {});
+  }
 
   router.post(
     '/webhooks/github',
@@ -20,7 +36,13 @@ export function webhooksRouter({ config, queues, handlers = WEBHOOK_HANDLERS }) 
       const secret = config.GITHUB_WEBHOOK_SECRET;
       if (!secret) throw new HttpError(503, 'Webhooks are not configured');
 
+      if (await blocked(req)) {
+        req.log.warn('webhook rejected: too many invalid signatures');
+        res.setHeader('Retry-After', String(windowSec));
+        throw new HttpError(429, 'Too many requests. Please try again later.');
+      }
       if (!verifyWebhookSignature(secret, req.body, req.headers['x-hub-signature-256'])) {
+        await countInvalid(req);
         req.log.warn('webhook rejected: invalid signature');
         throw new HttpError(401, 'Invalid signature');
       }

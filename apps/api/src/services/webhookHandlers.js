@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { enqueueIndexRepo } from '@faultline/shared';
-import { Analysis, Installation, Repo } from '@faultline/shared/models';
+import { FIX_BRANCH_PREFIX, enqueueIndexRepo } from '@faultline/shared';
+import { Analysis, Fix, Installation, Repo } from '@faultline/shared/models';
 import { enqueueAnalysis } from '../lib/queues.js';
 import {
   deactivateRepos,
@@ -37,8 +37,13 @@ const pullRequestEvent = z.object({
     title: z.string().max(1024),
     html_url: z.url({ protocol: /^https$/ }),
     user: z.object({ login: z.string() }),
-    head: z.object({ sha, ref: z.string() }),
+    head: z.object({
+      sha,
+      ref: z.string(),
+      repo: z.object({ id: z.number() }).nullish(), // null when the fork was deleted
+    }),
     base: z.object({ sha }),
+    merged: z.boolean().optional(),
   }),
   repository: repoRef.extend({ default_branch: z.string().optional() }),
   installation: z.object({ id: z.number() }),
@@ -139,8 +144,24 @@ async function upsertAnalysis(filter, onInsert, update) {
   }
 }
 
+/** A Faultline fix PR was merged or closed: record it on the Fix (F3.5). */
+async function onFixPullRequestClosed(e) {
+  const repo = await Repo.findOne({ githubRepoId: e.repository.id }).select({ _id: 1 }).lean();
+  if (!repo) return { ignored: true, reason: 'unknown repository' };
+  const status = e.pull_request.merged ? 'merged' : 'closed';
+  const { modifiedCount } = await Fix.updateOne(
+    { repoId: repo._id, prNumber: e.number, branch: e.pull_request.head.ref, status: 'verified' },
+    { $set: { status } },
+  );
+  return { handled: `fix.${status}`, updated: modifiedCount };
+}
+
 async function onPullRequest(payload, { queues, log }) {
   const e = pullRequestEvent.parse(payload);
+  // Faultline's own fix PRs are never analyzed (no loops); only their outcome is recorded.
+  if (e.pull_request.head.ref.startsWith(FIX_BRANCH_PREFIX)) {
+    return e.action === 'closed' ? onFixPullRequestClosed(e) : { ignored: true, reason: 'fix PR' };
+  }
   if (!PR_ACTIONS.has(e.action)) return { ignored: true };
 
   const installationId = e.installation.id;
@@ -165,7 +186,12 @@ async function onPullRequest(payload, { queues, log }) {
   const pr = e.pull_request;
   const analysis = await upsertAnalysis(
     { repoId: repo._id, prNumber: e.number, headSha: pr.head.sha },
-    { baseSha: pr.base.sha, headRef: pr.head.ref, status: 'queued' },
+    {
+      baseSha: pr.base.sha,
+      headRef: pr.head.ref,
+      fromFork: pr.head.repo?.id !== e.repository.id,
+      status: 'queued',
+    },
     { prTitle: pr.title, prAuthor: pr.user.login, prUrl: pr.html_url },
   );
 

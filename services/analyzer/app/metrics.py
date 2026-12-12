@@ -31,3 +31,8 @@ RISK_SCORE = Histogram(
     "Bug Risk Score (0-100) of analyzed PRs",
     buckets=(10, 20, 30, 40, 50, 60, 70, 80, 90, 100),
 )
+FIXES_GENERATED = Counter(
+    "faultline_fixes_generated_total",
+    "Auto-fix proposals by outcome (ok, invalid, skipped, failed)",
+    ["result"],
+)

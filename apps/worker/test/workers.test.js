@@ -49,6 +49,26 @@ describe('worker loadConfig', () => {
     );
   });
 
+  it('defaults auto-fix settings and validates the sandbox image', () => {
+    const base = {
+      INTERNAL_TOKEN: 'x'.repeat(32),
+      MONGODB_URI: 'mongodb://m/db',
+      GITHUB_APP_ID: '1',
+      GITHUB_APP_PRIVATE_KEY_BASE64: 'a2V5',
+    };
+    expect(loadConfig(base)).toMatchObject({
+      AUTOFIX_ENABLED: true,
+      SANDBOX_IMAGE: 'node:20-bookworm',
+      SANDBOX_TIMEOUT_SEC: 300,
+      AUTOFIX_MAX_PER_REPO_PER_DAY: 10,
+      AUTOFIX_MAX_PER_INSTALLATION_PER_DAY: 30,
+      AUTOFIX_JOBS_PER_MINUTE: 4,
+    });
+    expect(loadConfig({ ...base, AUTOFIX_ENABLED: 'false' }).AUTOFIX_ENABLED).toBe(false);
+    expect(() => loadConfig({ ...base, SANDBOX_IMAGE: 'node; rm -rf /' })).toThrow(/SANDBOX_IMAGE/);
+    expect(() => loadConfig({ ...base, AUTOFIX_ENABLED: 'yes' })).toThrow(/AUTOFIX_ENABLED/);
+  });
+
   it('names each missing variable and says how to fix it', () => {
     const load = () =>
       loadConfig({ INTERNAL_TOKEN: 'x'.repeat(32), MONGODB_URI: 'mongodb://m/db' });

@@ -80,6 +80,18 @@ export const CONCURRENCY = Object.freeze({
 /** Deterministic job ids used for dedupe (CLAUDE.md rule 5). BullMQ forbids ':' in custom ids, so '-' is used. */
 export const analysisJobId = ({ repoId, prNumber, headSha }) => `${repoId}-${prNumber}-${headSha}`;
 export const indexJobId = ({ repoId, sha: s }) => `${repoId}-${s ?? 'latest'}`;
+export const autofixJobId = ({ analysisId }) => `fix-${analysisId}`;
+
+/** Branches of the PRs Faultline opens. PRs from these branches are never analyzed. */
+export const FIX_BRANCH_PREFIX = 'faultline/fix-';
+
+/** Enqueue auto-fix for an analysis: at most one job per analysis (jobId). */
+export async function enqueueAutofix(queue, data) {
+  const job = parseJob(QUEUES.AUTOFIX, data);
+  const jobId = autofixJobId(job);
+  await queue.add(QUEUES.AUTOFIX, job, { ...JOB_OPTIONS[QUEUES.AUTOFIX], jobId });
+  return jobId;
+}
 
 /**
  * Enqueue an index-repo job. A "latest" job (no sha) is removed once finished, so a later

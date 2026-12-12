@@ -1,6 +1,7 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Analysis, Installation, Repo, User } from '@faultline/shared/models';
+import { Analysis, Fix, Installation, Repo, User } from '@faultline/shared/models';
+import { memoryRateStore } from '@faultline/shared/rateLimit';
 import { clearTestMongo, startTestMongo, stopTestMongo } from '@faultline/shared/testing/mongo';
 import { signWebhookBody, verifyWebhookSignature } from '../src/lib/webhookSignature.js';
 import { buildTestApp } from './helpers.js';
@@ -43,7 +44,7 @@ const prPayload = (overrides = {}) => ({
     title: 'Add payments',
     html_url: 'https://github.com/alice/api/pull/7',
     user: { login: 'bob' },
-    head: { sha: HEAD, ref: 'feature/pay' },
+    head: { sha: HEAD, ref: 'feature/pay', repo: { id: 1 } },
     base: { sha: BASE },
   },
   repository: { id: 1, full_name: 'alice/api', private: true, default_branch: 'main' },
@@ -297,6 +298,92 @@ describe('POST /api/webhooks/github', () => {
         fullName: 'alice/new',
         isPrivate: true,
       });
+    });
+  });
+
+  describe('Day 8: forks and fix PRs', () => {
+    it('records whether the head branch lives in a fork', async () => {
+      await send(app, 'pull_request', prPayload());
+      const fork = prPayload({ number: 8 });
+      fork.pull_request = {
+        ...fork.pull_request,
+        head: { ...fork.pull_request.head, repo: { id: 999 } },
+      };
+      await send(app, 'pull_request', fork, { delivery: 'd-2' });
+      const gone = prPayload({ number: 9 });
+      gone.pull_request = { ...gone.pull_request, head: { ...gone.pull_request.head, repo: null } };
+      await send(app, 'pull_request', gone, { delivery: 'd-3' });
+      const byPr = Object.fromEntries(
+        (await Analysis.find().lean()).map((a) => [a.prNumber, a.fromFork]),
+      );
+      expect(byPr).toEqual({ 7: false, 8: true, 9: true });
+    });
+
+    it('never analyzes Faultline fix PRs and records their merge or close', async () => {
+      await send(app, 'pull_request', prPayload()); // creates the repo
+      const repo = await Repo.findOne().lean();
+      const fixPr = (action, merged) => {
+        const p = prPayload({ action, number: 12 });
+        p.pull_request = {
+          ...p.pull_request,
+          merged,
+          head: { ...p.pull_request.head, ref: 'faultline/fix-7-abcdef0' },
+        };
+        return p;
+      };
+      const opened = await send(app, 'pull_request', fixPr('opened'), { delivery: 'd-9' });
+      expect(opened.body).toMatchObject({ ignored: true, reason: 'fix PR' });
+      expect(await Analysis.countDocuments({ prNumber: 12 })).toBe(0);
+
+      const fix = await Fix.create({
+        analysisId: (await Analysis.findOne().lean())._id,
+        repoId: repo._id,
+        fingerprint: 'f'.repeat(40),
+        status: 'verified',
+        prNumber: 12,
+        branch: 'faultline/fix-7-abcdef0',
+      });
+      const merged = await send(app, 'pull_request', fixPr('closed', true), { delivery: 'd-10' });
+      expect(merged.body).toMatchObject({ handled: 'fix.merged', updated: 1 });
+      expect((await Fix.findById(fix._id).lean()).status).toBe('merged');
+      // A later close of the same PR does not overwrite "merged".
+      await send(app, 'pull_request', fixPr('closed', false), { delivery: 'd-11' });
+      expect((await Fix.findById(fix._id).lean()).status).toBe('merged');
+    });
+  });
+
+  describe('invalid-signature rate limit', () => {
+    it('blocks an IP after 30 bad signatures, without counting valid deliveries', async () => {
+      const limited = buildTestApp(
+        { GITHUB_WEBHOOK_SECRET: SECRET },
+        { queues, rateLimitStore: memoryRateStore() },
+      );
+      for (let i = 0; i < 40; i += 1) {
+        expect((await send(limited, 'ping', { zen: 'hi' })).status).toBe(202);
+      }
+      for (let i = 0; i < 30; i += 1) {
+        expect((await send(limited, 'ping', {}, { signature: 'sha256=00' })).status).toBe(401);
+      }
+      const blocked = await send(limited, 'ping', { zen: 'hi' });
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers['retry-after']).toBe('900');
+    });
+
+    it('fails open when the store is down', async () => {
+      const broken = {
+        hit: async () => {
+          throw new Error('redis down');
+        },
+        peek: async () => {
+          throw new Error('redis down');
+        },
+      };
+      const limited = buildTestApp(
+        { GITHUB_WEBHOOK_SECRET: SECRET },
+        { queues, rateLimitStore: broken },
+      );
+      expect((await send(limited, 'ping', {}, { signature: 'sha256=00' })).status).toBe(401);
+      expect((await send(limited, 'ping', { zen: 'hi' })).status).toBe(202);
     });
   });
 

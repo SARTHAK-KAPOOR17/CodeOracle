@@ -1,38 +1,6 @@
 import { HttpError } from './errors.js';
 
-// INCR + EXPIRE in one atomic step: the window starts at the first hit.
-const HIT_SCRIPT = `
-local count = redis.call('INCR', KEYS[1])
-if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
-return { count, redis.call('TTL', KEYS[1]) }
-`;
-
-/** Fixed-window counters in Redis, shared by every API instance. */
-export function redisRateStore(redis, prefix = 'faultline:ratelimit:') {
-  return {
-    async hit(key, windowSec) {
-      const [count, ttl] = await redis.eval(HIT_SCRIPT, 1, prefix + key, windowSec);
-      return { count, resetSec: ttl > 0 ? ttl : windowSec };
-    },
-  };
-}
-
-/** In-process store for tests and single-instance development. */
-export function memoryRateStore(now = () => Date.now()) {
-  const windows = new Map();
-  return {
-    async hit(key, windowSec) {
-      const t = now();
-      let w = windows.get(key);
-      if (!w || w.resetAt <= t) {
-        w = { count: 0, resetAt: t + windowSec * 1000 };
-        windows.set(key, w);
-      }
-      w.count += 1;
-      return { count: w.count, resetSec: Math.ceil((w.resetAt - t) / 1000) };
-    },
-  };
-}
+export { memoryRateStore, redisRateStore } from '@faultline/shared/rateLimit';
 
 /**
  * Express middleware: at most `limit` requests per `windowSec` per key (IP or user).
@@ -67,4 +35,6 @@ export const LIMITS = Object.freeze({
   api: { limit: 1500, windowSec: 15 * 60 }, // per IP; dashboard polling uses ~360
   auth: { limit: 30, windowSec: 15 * 60 }, // per IP, login + callback
   rerun: { limit: 30, windowSec: 60 * 60 }, // per user per hour: each re-run costs LLM tokens
+  // per IP: requests with a bad webhook signature (GitHub's own deliveries are never counted)
+  webhookInvalid: { limit: 30, windowSec: 15 * 60 },
 });

@@ -23,6 +23,23 @@ const schema = z
     // Risk check run: success below RISK_WARN_AT, neutral below RISK_FAIL_AT, failure at or above.
     RISK_WARN_AT: z.coerce.number().int().min(1).max(100).default(40),
     RISK_FAIL_AT: z.coerce.number().int().min(1).max(101).default(70),
+    // Auto-fix (Day 8): fixes are verified in a Docker sandbox reached through DOCKER_HOST
+    // (the socket proxy in docker-compose); the image must contain git and npm.
+    AUTOFIX_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    SANDBOX_IMAGE: z
+      .string()
+      .regex(/^[\w.\-/:@]+$/, 'must be an image reference')
+      .default('node:20-bookworm'),
+    SANDBOX_TIMEOUT_SEC: z.coerce.number().int().min(10).max(1800).default(300),
+    SANDBOX_INSTALL_TIMEOUT_SEC: z.coerce.number().int().min(10).max(1800).default(180),
+    ANALYZER_FIX_TIMEOUT_MS: z.coerce.number().int().min(10_000).max(1_800_000).default(300_000),
+    // Rate limits on auto-fix (LLM + sandbox cost): daily budgets and a queue-wide job rate.
+    AUTOFIX_MAX_PER_REPO_PER_DAY: z.coerce.number().int().min(0).max(1000).default(10),
+    AUTOFIX_MAX_PER_INSTALLATION_PER_DAY: z.coerce.number().int().min(0).max(10_000).default(30),
+    AUTOFIX_JOBS_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(4),
     // Optional USD prices per 1M tokens for the cost estimate (see your Gemini model's pricing).
     LLM_INPUT_USD_PER_MTOK: z.coerce.number().min(0).optional(),
     LLM_OUTPUT_USD_PER_MTOK: z.coerce.number().min(0).optional(),

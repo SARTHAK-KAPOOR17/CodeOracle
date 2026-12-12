@@ -54,6 +54,22 @@ describe('rate limiter', () => {
     expect([numKeys, key, windowSec]).toEqual([1, 'faultline:ratelimit:rerun:u1', 3600]);
   });
 
+  it('peeks at a counter without spending a hit', async () => {
+    const redis = { get: vi.fn(async (k) => (k.endsWith(':seen') ? '7' : null)) };
+    const store = redisRateStore(redis);
+    expect(await store.peek('seen')).toBe(7);
+    expect(await store.peek('new')).toBe(0);
+    expect(redis.get).toHaveBeenCalledWith('faultline:ratelimit:seen');
+
+    let t = 0;
+    const mem = memoryRateStore(() => t);
+    await mem.hit('k', 10);
+    await mem.hit('k', 10);
+    expect(await mem.peek('k')).toBe(2);
+    t = 11_000;
+    expect(await mem.peek('k')).toBe(0);
+  });
+
   it('limits the login routes per IP but never the health check', async () => {
     const app = buildTestApp(
       { GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret' },

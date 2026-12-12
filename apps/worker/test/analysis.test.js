@@ -413,3 +413,44 @@ describe('analysis -> indexing trigger (Day 6)', () => {
     expect((await Analysis.findById(b._id).lean()).status).toBe('completed');
   });
 });
+
+describe('analysis -> auto-fix trigger (Day 8)', () => {
+  const withHead = async (fromFork) => {
+    const a = await makeAnalysis();
+    await Analysis.updateOne({ _id: a._id }, { $set: { headRef: 'feature/pay', fromFork } });
+    return a;
+  };
+
+  it('queues the high non-secret issue, not the leaked secret', async () => {
+    const a = await withHead(false);
+    const enqueueAutofix = vi.fn(async () => 'fix-1');
+    await createAnalysisProcessor({ ...deps(), enqueueAutofix }).process(jobData(a), { log });
+    const llmIssue = await Issue.findOne({ analysisId: a._id, category: 'logic' }).lean();
+    expect(enqueueAutofix).toHaveBeenCalledWith({
+      analysisId: String(a._id),
+      issueIds: [String(llmIssue._id)],
+      installationId: 55,
+      repoFullName: 'o/r',
+      prNumber: 1,
+      headSha: SHA,
+      headRef: 'feature/pay',
+    });
+  });
+
+  it('never queues fixes for fork PRs or unknown heads, and survives a queue error', async () => {
+    for (const fromFork of [true, undefined]) {
+      await clearTestMongo();
+      const a = await withHead(fromFork);
+      const enqueueAutofix = vi.fn();
+      await createAnalysisProcessor({ ...deps(), enqueueAutofix }).process(jobData(a), { log });
+      expect(enqueueAutofix).not.toHaveBeenCalled();
+    }
+    await clearTestMongo();
+    const a = await withHead(false);
+    const enqueueAutofix = vi.fn(async () => {
+      throw new Error('redis down');
+    });
+    await createAnalysisProcessor({ ...deps(), enqueueAutofix }).process(jobData(a), { log });
+    expect((await Analysis.findById(a._id).lean()).status).toBe('completed');
+  });
+});
