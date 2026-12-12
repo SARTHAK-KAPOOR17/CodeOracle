@@ -40,16 +40,19 @@
    g. Compute risk score from git history + findings.
    h. Return `AnalyzeResponse`.
 5. Worker saves issues + risk → posts PR review (inline comments) + upserts summary comment → creates Check Run → status `completed`.
-6. If high/critical issues exist → enqueue `autofix` job.
+6. If high/critical issues exist (not `secret`: those must be rotated, not patched) and the PR's head branch is in the same repository (not a fork) → enqueue one `autofix` job (`jobId=fix-<analysisId>`) with the 3 worst. PRs from `faultline/fix-*` branches are never analyzed.
 
-## 3. Auto-fix flow
-1. Worker `autofix` job → `POST analyzer /v1/fix` with issue(s) + token → returns unified diff per issue.
-2. Worker sandbox:
-   - Create temp volume, clone repo at head SHA (container with network).
-   - `git apply --check` then `git apply`.
-   - `npm ci --ignore-scripts` (network ON, 120 s).
-   - `npm test` (network **OFF**, 512 MB, 1 CPU, 180 s, non-root user, read-only root FS except workdir).
-3. Exit code 0 → push branch via GitHub API (create blobs/tree/commit/ref) → open PR → save `Fix` (status `verified`). Otherwise `Fix` status `failed` with log tail.
+## 3. Auto-fix flow (Day 8)
+1. Worker `autofix` job creates one `Fix` (status `pending`) per issue, keyed by `analysisId+fingerprint`: a re-delivered job or a re-run never fixes the same finding twice. It stops (fixes `skipped`) if the PR is closed or has new commits.
+2. **Rate limits:** each fix attempt spends the daily budgets in Redis (`AUTOFIX_MAX_PER_REPO_PER_DAY`, `AUTOFIX_MAX_PER_INSTALLATION_PER_DAY`, fixed 24 h windows, fail closed); over budget → `skipped` with the reason. The `autofix` queue also has a BullMQ limiter (`AUTOFIX_JOBS_PER_MINUTE`) and concurrency 1.
+3. `POST analyzer /v1/fix` with a **read-only token scoped to the one repository** → per issue a validated unified diff (one file, ≤200 changed lines, no mode/rename/binary changes) that passes `git apply --check`.
+4. Worker sandbox (`apps/worker/src/sandbox/runner.js`, dockerode via the socket proxy, D15). The token never enters a container: the worker downloads the tarball at `headSha` itself and copies it into a fresh volume.
+   - **prep** (network none, root with only CHOWN/DAC_OVERRIDE/FOWNER): unpack, `chown` to uid 1000. No repository code runs.
+   - **install** (network on, uid 1000, `SANDBOX_INSTALL_TIMEOUT_SEC`): `git apply --check` + `git apply`; a real `test` script is required (else `no tests`); `npm ci --ignore-scripts` (or `npm install --ignore-scripts` without a lockfile). The patched file is read back here, before any repository code runs.
+   - **test** (network **none**, uid 1000, 512 MB, no swap, 1 CPU, 256 pids, `CapDrop ALL`, `no-new-privileges`, read-only root FS, `/tmp` tmpfs, `SANDBOX_TIMEOUT_SEC`, killed on timeout): `npm test`; exit code + last 100 log lines (control characters stripped).
+   - Containers and the volume are always removed (`finally`).
+5. Tests pass → git data API: blob → tree (base = head commit's tree, file mode kept) → commit (parent `headSha`) → ref `faultline/fix-<pr>-<shortid>` → PR into the PR's head branch, titled `fix: <issue title> (verified by Faultline)`, body with the issue, the change and the test log tail → `Fix` `verified`. Otherwise `failed` with the reason and log tail.
+6. The summary comment gets an "Auto-fix" section (`Verified fix: #N` / `Fix attempted, tests failed`). `pull_request.closed` for a `faultline/fix-*` branch sets the Fix to `merged` or `closed` (F3.5).
 
 ## 4. Data model (MongoDB, Mongoose)
 ```js
@@ -58,7 +61,7 @@ Installation { installationId, accountId, accountLogin, accountType, installerGi
                userId, suspended, createdAt }   // userId set only after ownership is verified
 Repo         { githubRepoId, fullName, installationId, defaultBranch, isPrivate,
                indexedAt, indexedSha, indexedChunks, active, createdAt }
-Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, headRef,
+Analysis     { repoId, prNumber, prTitle, prAuthor, prUrl, headSha, baseSha, headRef, fromFork,
                status: 'queued'|'running'|'completed'|'failed', error,
                riskScore, riskBreakdown: { hotspot, churn, testGap, staticSeverity, size },  // points
                riskReasons: [string] (≤3), riskHistory: ok|unavailable|not_needed, checkRunId,
@@ -74,8 +77,10 @@ Issue        { analysisId, repoId, source: 'gitleaks'|'eslint'|'semgrep'|'llm', 
                explanation, suggestion, confidence, fingerprint, postedInline }
                // category: bug|security|performance|error-handling|logic|secret|lint
                // unique index: analysisId+fingerprint (retries replace an analysis's issues)
-Fix          { analysisId, issueIds, patch, status: 'pending'|'verified'|'failed'|'merged'|'closed',
-               testLogTail, branch, prNumber, durationMs }
+Fix          { analysisId, repoId, issueIds, fingerprint, title, file,
+               status: 'pending'|'verified'|'failed'|'skipped'|'merged'|'closed', reason,
+               patch, explanation, testLogTail, branch, prNumber, prUrl, durationMs }
+               // unique index: analysisId+fingerprint (one fix per finding, survives re-runs)
 CodeChunk    { repoId (ObjectId), sha, file, symbol, kind: 'function'|'class'|'method'|'module',
                lineStart, lineEnd, content, embedding: [Number] }  // collection `codechunks`,
                // written by the analyzer only; index {repoId, sha} + Atlas vector index
@@ -91,7 +96,7 @@ Atlas Vector Search index on `codechunks`: field `embedding`, `numDimensions` = 
 |---|---|---|
 | `analysis` | `{ analysisId, installationId, repoFullName, prNumber, baseSha, headSha }` | `jobId=repoId-pr-headSha`, attempts 3, backoff exp 5s, concurrency 3 |
 | `index-repo` | `{ repoId, installationId, repoFullName, sha? }` (no `sha` = default branch head) | `jobId=repoId-sha`, or `repoId-latest` (removed when done, so one pending per repo); attempts 2, concurrency 1 |
-| `autofix` | `{ analysisId, issueIds, installationId, repoFullName, prNumber, headSha, headRef }` | attempts 1, concurrency 1 |
+| `autofix` | `{ analysisId, issueIds, installationId, repoFullName, prNumber, headSha, headRef }` | `jobId=fix-analysisId`, attempts 1, concurrency 1, limiter `AUTOFIX_JOBS_PER_MINUTE`/min |
 Job ids use `-` separators because BullMQ rejects `:` in custom ids. Job data is validated with the zod schemas in `packages/shared`.
 Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` exposes them.
 
@@ -113,7 +118,7 @@ Failed jobs stay in BullMQ failed set (= DLQ); `GET /api/admin/failed-jobs` expo
 | POST | `/webhooks/github` | Webhook receiver (raw body!) |
 | GET | `/health`, `/metrics` | Ops |
 
-Rate limits (Redis, D13): 1,500 req/15 min per IP on `/api` (not webhooks or `/health`), 30/15 min per IP on `/auth/github*`, 30 re-runs/hour per user. Over the limit → `429` with `Retry-After`; `RateLimit-Limit`/`RateLimit-Remaining` headers on every limited response.
+Rate limits (Redis, D13): 1,500 req/15 min per IP on `/api` (not webhooks or `/health`), 30/15 min per IP on `/auth/github*`, 30 re-runs/hour per user. Webhooks: after 30 invalid signatures in 15 min an IP gets `429` for the rest of the window (valid deliveries are never counted). Auto-fix budgets: §3. Over the limit → `429` with `Retry-After`; `RateLimit-Limit`/`RateLimit-Remaining` headers on every limited response.
 
 ## 7. Analyzer API (FastAPI, prefix `/v1`)
 ```python
@@ -139,7 +144,13 @@ POST /v1/index    { repo_id, repo_full_name, token, sha }
                        duration_ms, reason }   // skipped = RAG not configured
                   Errors: 422 (input never echoed), 502 clone failed, 503 secret scan or
                           embedding failed (worker retries).
-POST /v1/fix      { repo_full_name, token, head_sha, issues: [Finding] } -> { patches: [{issue_fingerprint, diff}] }
+POST /v1/fix      { repo_full_name, token, head_sha,
+                    issues: [{ id, file, line_start, line_end, severity: critical|high,
+                               category (not secret), title, explanation, suggestion }] (1–3) }
+                  -> { fixes: [{ issue_id, status: ok|invalid|skipped|failed, diff, explanation,
+                                 error, mode: 100644|100755 }], llm_tokens, duration_ms }
+                  // ok = validated diff that applies cleanly; file content is secret-redacted
+                  // before the LLM sees it (fails closed). 502 if the checkout fails.
 GET  /health, /metrics
 ```
 Internal auth: header `X-Internal-Token` shared secret; analyzer is not exposed publicly.
@@ -172,7 +183,7 @@ Internal auth: header `X-Internal-Token` shared secret; analyzer is not exposed 
 1. One review (`event: COMMENT`) on `headSha` with up to 15 inline comments, most severe first. Lines are checked against GitHub's own PR patch first; if GitHub still answers 422 the issues are listed in the summary instead.
 2. One summary comment carrying `<!-- faultline-summary -->`, posted by the app. On later pushes it is found (stored id of the PR's previous analysis, else marker + `performed_via_github_app.id`) and **updated**, never duplicated.
 3. All tool/LLM text is escaped (`<` → `&lt;`, `@` mentions neutralized) so it cannot inject HTML, fake markers or pings.
-4. 401/403/404 while posting → analysis still `completed`, with `error` explaining that comments were not posted. App permissions needed: Pull requests (write), Issues (write), Checks (write).
+4. 401/403/404 while posting → analysis still `completed`, with `error` explaining that comments were not posted. App permissions needed: Pull requests (write), Issues (write), Checks (write), and Contents (write) for auto-fix branches (Day 8).
 5. Risk (Day 7): the summary comment starts with the score and its top reasons. A `Faultline Risk` check run on `headSha`: `success` < `RISK_WARN_AT` (40) ≤ `neutral` < `RISK_FAIL_AT` (70) ≤ `failure`; its page shows the factor table. Created once per analysis and updated afterwards (`checkRunId`); a 403 (no Checks permission) leaves the analysis `completed` with an `error`.
 
 ### LLM finding schema (strict)
@@ -212,7 +223,8 @@ Rules: only report lines inside the diff; drop `confidence < 0.6`; dedupe by `fi
 | `faultline_stage_duration_seconds` | histogram | stage (clone, gitleaks, eslint, semgrep, rag, llm, risk) | analyzer |
 | `faultline_llm_tokens_total` | counter | direction, model | analyzer |
 | `faultline_llm_errors_total` | counter | reason | analyzer |
-| `faultline_fixes_total` | counter | result (verified, failed) | worker |
+| `faultline_fixes_total` | counter | result (verified, failed, skipped) | worker |
+| `faultline_fixes_generated_total` | counter | result (ok, invalid, skipped, failed) | analyzer |
 | `faultline_risk_score` | histogram | — | worker |
 Alert rules in `infra/prometheus/alerts.yml`.
 
@@ -259,9 +271,16 @@ INDEX_MAX_CHUNKS=10000
 ANALYZER_INDEX_TIMEOUT_MS=900000   # worker -> analyzer /v1/index
 RISK_WARN_AT=40                    # risk check: success below, neutral from here
 RISK_FAIL_AT=70                    # risk check: failure at or above
-# sandbox
-SANDBOX_IMAGE=node:20-bookworm-slim
-SANDBOX_TIMEOUT_SEC=180
+# sandbox / auto-fix (Day 8)
+AUTOFIX_ENABLED=true               # false: no auto-fix, no Docker access needed
+SANDBOX_IMAGE=node:20-bookworm     # needs git + npm (slim images have no git)
+SANDBOX_TIMEOUT_SEC=300            # npm test, no network
+SANDBOX_INSTALL_TIMEOUT_SEC=180    # git apply + npm ci, network on
+ANALYZER_FIX_TIMEOUT_MS=300000     # worker -> analyzer /v1/fix
+AUTOFIX_MAX_PER_REPO_PER_DAY=10    # rate limits (Redis, 24 h windows)
+AUTOFIX_MAX_PER_INSTALLATION_PER_DAY=30
+AUTOFIX_JOBS_PER_MINUTE=4          # BullMQ limiter on the autofix queue
+DOCKER_HOST=tcp://docker-proxy:2375  # set by docker-compose (socket proxy, D15)
 ```
 
 ## 11. Deployment
@@ -270,4 +289,4 @@ SANDBOX_TIMEOUT_SEC=180
 - **cloudflared** container exposes `api.<domain>` (api) and `grafana.<domain>`; analyzer and redis stay private.
 - Use one custom domain on Cloudflare (`app.<domain>` + `api.<domain>`) so auth cookies are same-site. Without a custom domain, set cookie `SameSite=None; Secure`.
 - GitHub App webhook URL → `https://api.<domain>/api/webhooks/github`. Local dev: `cloudflared tunnel --url http://localhost:4000` or smee.io.
-- Worker needs `/var/run/docker.sock` for the sandbox — documented risk in `docs/DECISIONS.md`.
+- Worker reaches Docker only through `docker-proxy` (filtered API on an internal network) for the sandbox — documented risk in `docs/DECISIONS.md` (D15).

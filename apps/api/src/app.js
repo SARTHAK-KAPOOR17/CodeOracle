@@ -64,7 +64,7 @@ export function createApp({
   app.use(cors({ origin: config.WEB_URL, credentials: true }));
 
   // Webhooks use express.raw() and must be mounted before express.json() (HMAC over raw body).
-  app.use('/api', webhooksRouter({ config, queues }));
+  app.use('/api', webhooksRouter({ config, queues, rateLimitStore }));
 
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());

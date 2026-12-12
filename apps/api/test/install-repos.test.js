@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Analysis, Installation, Issue, Repo, User } from '@faultline/shared/models';
+import { Analysis, Fix, Installation, Issue, Repo, User } from '@faultline/shared/models';
 import { clearTestMongo, startTestMongo, stopTestMongo } from '@faultline/shared/testing/mongo';
 import { SESSION_COOKIE, signSession } from '../src/lib/session.js';
 import { mongoUserRepo } from '../src/models/User.js';
@@ -212,6 +212,41 @@ describe('repos and analyses REST', () => {
       riskHistory: 'ok',
     });
     expect(res.body.issues).toEqual([]);
+    expect(res.body.fixes).toEqual([]);
+  });
+
+  it('returns the analysis fixes (Day 8)', async () => {
+    await Fix.create({
+      analysisId: analysis._id,
+      repoId: repo._id,
+      fingerprint: 'f'.repeat(40),
+      title: 'Off-by-one',
+      file: 'src/cart.js',
+      status: 'verified',
+      patch: '--- a/src/cart.js',
+      prNumber: 12,
+      prUrl: 'https://github.com/o/r/pull/12',
+      branch: 'faultline/fix-3-abcdef0',
+    });
+    await Fix.create({
+      analysisId: analysis._id,
+      repoId: repo._id,
+      fingerprint: 'e'.repeat(40),
+      status: 'failed',
+      reason: 'tests failed (exit 1)',
+      prUrl: 'javascript:alert(1)',
+    });
+    const res = await request(app)
+      .get(`/api/analyses/${analysis._id}`)
+      .set('Cookie', sessionFor(alice));
+    expect(res.body.fixes).toHaveLength(2);
+    expect(res.body.fixes[0]).toMatchObject({
+      status: 'verified',
+      title: 'Off-by-one',
+      prNumber: 12,
+      prUrl: 'https://github.com/o/r/pull/12',
+    });
+    expect(res.body.fixes[1]).toMatchObject({ status: 'failed', prUrl: null });
   });
 
   it('returns the analysis issues sorted by severity', async () => {

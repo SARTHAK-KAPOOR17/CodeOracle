@@ -36,10 +36,12 @@ export function isFinalFailure(job, err) {
  */
 export function startWorkers({ processors, connection, logger }) {
   return Object.entries(processors).map(([queueName, entry]) => {
-    const { process, onFinalFailure } = typeof entry === 'function' ? { process: entry } : entry;
+    const { process, onFinalFailure, limiter } =
+      typeof entry === 'function' ? { process: entry } : entry;
     const worker = new Worker(queueName, withValidation(queueName, process, logger), {
       connection,
       concurrency: CONCURRENCY[queueName] ?? 1,
+      ...(limiter && { limiter }), // BullMQ rate limit, shared by every worker process
     });
     worker.on('failed', async (job, err) => {
       const final = isFinalFailure(job, err);

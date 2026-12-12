@@ -107,3 +107,50 @@ class AnalyzeResponse(BaseModel):
     llm_tokens: LlmTokens = LlmTokens()
     duration_ms: int
     tools: list[ToolRun] = []
+
+
+# ---------- auto-fix (Day 8) ----------
+
+FixSeverity = Literal["critical", "high"]
+# Leaked secrets are not auto-fixed: the real fix is rotating the key, not editing code.
+FixCategory = Literal["bug", "security", "performance", "error-handling", "logic", "lint"]
+
+
+class FixIssue(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: ObjectIdStr
+    file: str = Field(min_length=1, max_length=1024, pattern=r"^[^\x00-\x1f\\]+$")
+    line_start: int = Field(ge=1)
+    line_end: int = Field(ge=1)
+    severity: FixSeverity
+    category: FixCategory
+    title: str = Field(min_length=1, max_length=300)
+    explanation: str = Field(default="", max_length=4000)
+    suggestion: str | None = Field(default=None, max_length=4000)
+
+
+class FixRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    repo_full_name: RepoFullName
+    token: SecretStr = Field(min_length=1, max_length=255)
+    head_sha: Sha
+    issues: list[FixIssue] = Field(min_length=1, max_length=3)
+
+
+class FixResult(BaseModel):
+    issue_id: ObjectIdStr
+    # ok: validated diff that applies cleanly · invalid: the model's diff was rejected
+    # skipped: not attempted (file unsafe or too large, LLM off) · failed: the LLM call failed
+    status: Literal["ok", "invalid", "skipped", "failed"]
+    diff: str | None = None
+    explanation: str | None = None
+    error: str | None = None
+    mode: Literal["100644", "100755"] = "100644"  # git file mode, kept in the fix commit
+
+
+class FixResponse(BaseModel):
+    fixes: list[FixResult]
+    llm_tokens: LlmTokens = LlmTokens()
+    duration_ms: int

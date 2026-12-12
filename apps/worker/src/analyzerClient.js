@@ -50,6 +50,23 @@ const responseSchema = z.object({
   risk: z.unknown().optional(), // validated on its own: a bad score must not drop the findings
 });
 
+const fixResponseSchema = z.object({
+  fixes: z
+    .array(
+      z.object({
+        issue_id: z.string().regex(/^[0-9a-f]{24}$/),
+        status: z.enum(['ok', 'invalid', 'skipped', 'failed']),
+        diff: z.string().max(60_000).nullish(),
+        explanation: z.string().max(1000).nullish(),
+        error: z.string().max(500).nullish(),
+        mode: z.enum(['100644', '100755']).default('100644'),
+      }),
+    )
+    .max(3),
+  llm_tokens: z.object({ input: z.number(), output: z.number() }).default({ input: 0, output: 0 }),
+  duration_ms: z.number().nonnegative(),
+});
+
 const indexResponseSchema = z.object({
   status: z.enum(['indexed', 'skipped']),
   chunks: z.number().int().nonnegative().default(0),
@@ -79,6 +96,7 @@ export function createAnalyzerClient({
   internalToken,
   timeoutMs,
   indexTimeoutMs = timeoutMs,
+  fixTimeoutMs = timeoutMs,
   fetchImpl = fetch,
 }) {
   async function post(path, body, timeout) {
@@ -105,6 +123,13 @@ export function createAnalyzerClient({
     /** POST /v1/index: chunk + embed the repo at `sha` (Day 6). */
     async index(body) {
       const parsed = indexResponseSchema.safeParse(await post('/v1/index', body, indexTimeoutMs));
+      if (!parsed.success) throw new AnalyzerError('analyzer returned an invalid response', 502);
+      return parsed.data;
+    },
+
+    /** POST /v1/fix: validated diffs for up to 3 issues (Day 8). */
+    async fix(body) {
+      const parsed = fixResponseSchema.safeParse(await post('/v1/fix', body, fixTimeoutMs));
       if (!parsed.success) throw new AnalyzerError('analyzer returned an invalid response', 502);
       return parsed.data;
     },

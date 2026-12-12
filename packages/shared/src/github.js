@@ -46,10 +46,11 @@ export function createGitHubApp({ appId, privateKeyBase64, slug, OctokitImpl = O
     },
 
     /** Raw installation token for the analyzer's git clone (Day 3). Never log it. */
-    async createInstallationToken(installationId) {
+    // `scope` narrows the token, e.g. { repositories: ['name'], permissions: { contents: 'read' } }.
+    async createInstallationToken(installationId, scope = {}) {
       const { data } = await app.octokit.request(
         'POST /app/installations/{installation_id}/access_tokens',
-        { installation_id: Number(installationId) },
+        { installation_id: Number(installationId), ...scope },
       );
       return { token: data.token, expiresAt: data.expires_at };
     },

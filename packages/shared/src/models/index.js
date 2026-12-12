@@ -56,6 +56,7 @@ const analysisSchema = new Schema(
     headSha: { type: String, required: true },
     baseSha: { type: String, required: true },
     headRef: String,
+    fromFork: Boolean, // head branch lives in a fork: fixes cannot be pushed to it
     status: { type: String, enum: ANALYSIS_STATUS, default: 'queued' },
     error: String,
     riskScore: Number,
@@ -130,10 +131,46 @@ const issueSchema = new Schema(
 issueSchema.index({ analysisId: 1, fingerprint: 1 }, { unique: true });
 issueSchema.index({ repoId: 1, createdAt: -1 });
 
+// pending -> verified (fix PR opened) | failed | skipped; verified -> merged | closed (F3.5).
+export const FIX_STATUS = Object.freeze([
+  'pending',
+  'verified',
+  'failed',
+  'skipped',
+  'merged',
+  'closed',
+]);
+
+const fixSchema = new Schema(
+  {
+    analysisId: { type: Schema.Types.ObjectId, ref: 'Analysis', required: true },
+    repoId: { type: Schema.Types.ObjectId, ref: 'Repo', required: true },
+    issueIds: [{ type: Schema.Types.ObjectId, ref: 'Issue' }], // one issue per fix today
+    // The issue's fingerprint, title and file: they survive a re-run, which replaces the issues.
+    fingerprint: { type: String, required: true },
+    title: String,
+    file: String,
+    status: { type: String, enum: FIX_STATUS, default: 'pending' },
+    reason: String, // why it failed or was skipped
+    patch: String,
+    explanation: String,
+    testLogTail: String,
+    branch: String,
+    prNumber: Number, // the fix PR
+    prUrl: String,
+    durationMs: Number,
+  },
+  { timestamps: true },
+);
+// One fix per finding per analysis: a re-delivered job or a re-run never opens a second fix PR.
+fixSchema.index({ analysisId: 1, fingerprint: 1 }, { unique: true });
+fixSchema.index({ repoId: 1, prNumber: 1 });
+
 export const User = model('User', userSchema);
 export const Installation = model('Installation', installationSchema);
 export const Repo = model('Repo', repoSchema);
 export const Analysis = model('Analysis', analysisSchema);
 export const Issue = model('Issue', issueSchema);
+export const Fix = model('Fix', fixSchema);
 
 export { mongoose };

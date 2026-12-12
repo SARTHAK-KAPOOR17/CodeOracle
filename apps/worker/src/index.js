@@ -1,13 +1,18 @@
 import { Queue } from 'bullmq';
+import Docker from 'dockerode';
 import { Redis } from 'ioredis';
-import { QUEUES, enqueueIndexRepo } from '@faultline/shared';
+import { QUEUES, enqueueAutofix, enqueueIndexRepo } from '@faultline/shared';
+import { redisRateStore } from '@faultline/shared/rateLimit';
 import { createGitHubApp } from '@faultline/shared/github';
 import { mongoose } from '@faultline/shared/models';
 import { createAnalyzerClient } from './analyzerClient.js';
+import { createAutofixBudget } from './autofixBudget.js';
 import { loadConfig } from './config.js';
 import { createLogger } from './logger.js';
 import { createAnalysisProcessor } from './processors/analysis.js';
+import { createAutofixProcessor } from './processors/autofix.js';
 import { createIndexRepoProcessor } from './processors/indexRepo.js';
+import { createSandboxRunner } from './sandbox/runner.js';
 import { startWorkers } from './workers.js';
 
 const bootLogger = createLogger();
@@ -43,11 +48,13 @@ const analyzer = createAnalyzerClient({
   internalToken: config.INTERNAL_TOKEN,
   timeoutMs: config.ANALYZER_TIMEOUT_MS,
   indexTimeoutMs: config.ANALYZER_INDEX_TIMEOUT_MS,
+  fixTimeoutMs: config.ANALYZER_FIX_TIMEOUT_MS,
 });
 // Producer for index-repo jobs triggered by analyses of repos without an index.
 const indexQueue = new Queue(QUEUES.INDEX_REPO, { connection });
+const autofixQueue = config.AUTOFIX_ENABLED ? new Queue(QUEUES.AUTOFIX, { connection }) : null;
+const riskThresholds = { warnAt: config.RISK_WARN_AT, failAt: config.RISK_FAIL_AT };
 
-// autofix (Day 8) is registered on its day.
 const processors = {
   [QUEUES.ANALYSIS]: createAnalysisProcessor({
     githubApp,
@@ -58,11 +65,38 @@ const processors = {
       outputPerMTok: config.LLM_OUTPUT_USD_PER_MTOK,
     },
     enqueueIndex: (data) => enqueueIndexRepo(indexQueue, data),
+    enqueueAutofix: autofixQueue && ((data) => enqueueAutofix(autofixQueue, data)),
     webUrl: config.WEB_URL,
-    riskThresholds: { warnAt: config.RISK_WARN_AT, failAt: config.RISK_FAIL_AT },
+    riskThresholds,
   }),
   [QUEUES.INDEX_REPO]: createIndexRepoProcessor({ githubApp, analyzer }),
 };
+if (config.AUTOFIX_ENABLED) {
+  // dockerode reads DOCKER_HOST (the socket proxy); without it, the local socket.
+  const docker = new Docker();
+  processors[QUEUES.AUTOFIX] = {
+    ...createAutofixProcessor({
+      githubApp,
+      analyzer,
+      appId: config.GITHUB_APP_ID,
+      webUrl: config.WEB_URL,
+      riskThresholds,
+      sandbox: createSandboxRunner({
+        docker,
+        image: config.SANDBOX_IMAGE,
+        testTimeoutSec: config.SANDBOX_TIMEOUT_SEC,
+        installTimeoutSec: config.SANDBOX_INSTALL_TIMEOUT_SEC,
+        log: logger,
+      }),
+      budget: createAutofixBudget({
+        store: redisRateStore(connection),
+        perRepoPerDay: config.AUTOFIX_MAX_PER_REPO_PER_DAY,
+        perInstallationPerDay: config.AUTOFIX_MAX_PER_INSTALLATION_PER_DAY,
+      }),
+    }),
+    limiter: { max: config.AUTOFIX_JOBS_PER_MINUTE, duration: 60_000 },
+  };
+}
 
 await connection.ping();
 const workers = startWorkers({ processors, connection, logger });
@@ -70,7 +104,11 @@ logger.info({ queues: Object.keys(processors) }, 'worker ready');
 
 async function shutdown(signal) {
   logger.info({ signal }, 'shutting down');
-  await Promise.allSettled([...workers.map((w) => w.close()), indexQueue.close()]);
+  await Promise.allSettled([
+    ...workers.map((w) => w.close()),
+    indexQueue.close(),
+    autofixQueue?.close(),
+  ]);
   await connection.quit().catch(() => {});
   await mongoose.disconnect().catch(() => {});
   process.exit(0);

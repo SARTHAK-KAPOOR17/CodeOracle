@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.js",
     "./queues": "./src/queues.js",
+    "./rateLimit": "./src/rateLimit.js",
     "./github": "./src/github.js",
     "./models": "./src/models/index.js",
     "./testing/mongo": "./src/testing/mongo.js"

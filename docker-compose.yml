@@ -72,11 +72,40 @@ services:
     environment:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       ANALYZER_URL: http://analyzer:8000
+      # Sandbox containers are created through the proxy, never with the raw Docker socket.
+      DOCKER_HOST: tcp://docker-proxy:2375
+    networks: [default, sandbox-control]
     depends_on:
       redis:
         condition: service_healthy
       analyzer:
         condition: service_healthy
+      docker-proxy:
+        condition: service_started
+
+  # Filters the Docker API for the worker (DECISIONS D15): containers, volumes and image pulls
+  # only. No exec, networks, swarm, secrets, system or build endpoints. Reachable only from the
+  # worker on an internal network. Mounting docker.sock is still powerful: see D15.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    restart: unless-stopped
+    # Not read_only: the entrypoint renders haproxy.cfg next to its template at start-up.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      CONTAINERS: 1
+      VOLUMES: 1
+      IMAGES: 1
+      POST: 1
+      EXEC: 0
+      NETWORKS: 0
+      BUILD: 0
+      SYSTEM: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [sandbox-control]
 
   web:
     build:
@@ -87,6 +116,11 @@ services:
       - '127.0.0.1:5173:5173'
     depends_on:
       - api
+
+networks:
+  default:
+  sandbox-control:
+    internal: true
 
 volumes:
   redis-data:

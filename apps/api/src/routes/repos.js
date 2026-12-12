@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { Analysis, Installation, Issue, Repo, mongoose } from '@faultline/shared/models';
+import { Analysis, Fix, Installation, Issue, Repo, mongoose } from '@faultline/shared/models';
 import { HttpError } from '../lib/errors.js';
 import { enqueueAnalysis } from '../lib/queues.js';
 import { LIMITS, rateLimit } from '../lib/rateLimit.js';
@@ -84,6 +84,27 @@ export function toIssue(i) {
   };
 }
 
+// The patch is included (it is shown in the dashboard); the test log only as a short tail.
+export function toFix(f) {
+  return {
+    id: String(f._id),
+    issueId: f.issueIds?.[0] ? String(f.issueIds[0]) : null,
+    fingerprint: f.fingerprint,
+    title: f.title ?? null,
+    file: f.file ?? null,
+    status: f.status,
+    reason: f.reason ?? null,
+    patch: f.patch ?? null,
+    explanation: f.explanation ?? null,
+    testLogTail: f.testLogTail ?? null,
+    branch: f.branch ?? null,
+    prNumber: f.prNumber ?? null,
+    prUrl: f.prUrl?.startsWith('https://') ? f.prUrl : null,
+    durationMs: f.durationMs ?? null,
+    createdAt: f.createdAt,
+  };
+}
+
 /** Load a repo only if it belongs to one of the user's installations (else 404, never 403). */
 async function findOwnedRepo(userId, repoId) {
   const installationIds = await installationIdsForUser(userId);
@@ -154,12 +175,12 @@ export function reposRouter({ config, queues, rateLimitStore = null }) {
         a.file.localeCompare(b.file) ||
         a.lineStart - b.lineStart,
     );
-    // fixes are added on Day 8 when the Fix model exists
+    const fixes = await Fix.find({ analysisId: analysis._id }).sort({ createdAt: 1 }).lean();
     res.json({
       analysis: toAnalysis(analysis),
       repo: toRepo(repo),
       issues: issues.map(toIssue),
-      fixes: [],
+      fixes: fixes.map(toFix),
     });
   });
 

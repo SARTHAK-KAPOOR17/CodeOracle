@@ -1,14 +1,15 @@
 import { UnrecoverableError } from 'bullmq';
-import { Analysis, Issue, Repo, SEVERITIES, mongoose } from '@faultline/shared/models';
+import { Analysis, Fix, Issue, Repo, SEVERITIES, mongoose } from '@faultline/shared/models';
 import {
   DEFAULT_THRESHOLDS,
   buildCheckRun,
-  riskLevel,
   toStoredRisk,
   upsertCheckRun,
 } from '../github/checks.js';
-import { formatSummary, postReview, upsertSummary } from '../github/comments.js';
+import { postReview, upsertSummary } from '../github/comments.js';
+import { detailsUrlFor as summaryDetailsUrl, summaryBody } from '../github/summary.js';
 import { riskScore as riskScoreMetric } from '../metrics.js';
+import { pickFixable } from './autofix.js';
 
 const MAX_ERROR_LENGTH = 500;
 const MAX_PR_BODY = 4000;
@@ -62,6 +63,7 @@ function splitRepo(fullName) {
  *   2. post one PR review with inline comments                      [checkpoint: reviewPostedAt]
  *   3. create/update the summary comment                            [summaryCommentId]
  *   4. create/update the "Faultline Risk" check run                 [checkRunId]
+ *   5. queue auto-fix for critical/high issues (Day 8)               [jobId fix-<analysisId>]
  * Each checkpoint makes retries cheap and idempotent: no second LLM call, no duplicate review.
  */
 export function createAnalysisProcessor({
@@ -70,11 +72,11 @@ export function createAnalysisProcessor({
   appId,
   pricing,
   enqueueIndex,
+  enqueueAutofix,
   webUrl,
   riskThresholds = DEFAULT_THRESHOLDS,
 }) {
-  const detailsUrlFor = (analysis) =>
-    webUrl ? new URL(`/analyses/${analysis._id}`, webUrl).toString() : undefined;
+  const detailsUrlFor = (analysis) => summaryDetailsUrl(webUrl, analysis._id);
 
   /** First analysis of a repo without an index: queue indexing so later reviews get context. */
   async function ensureIndexed(analysis, data, log) {
@@ -220,23 +222,15 @@ export function createAnalysisProcessor({
         .lean();
       knownCommentId = previous?.summaryCommentId;
     }
-    const body = formatSummary({
+    const fixes = await Fix.find({ analysisId: analysis._id }).lean();
+    const body = summaryBody({
+      analysis: { ...analysis, tools: meta.tools ?? analysis.tools, llmTokens: meta.llmTokens },
+      issues,
+      fixes,
       owner,
       repo,
-      headSha: data.headSha,
-      issues,
-      inline: issues.filter((i) => i.postedInline),
-      tools: meta.tools ?? [],
-      llmTokens: meta.llmTokens,
-      risk:
-        typeof analysis.riskScore === 'number'
-          ? {
-              score: analysis.riskScore,
-              level: riskLevel(analysis.riskScore, riskThresholds),
-              reasons: analysis.riskReasons,
-            }
-          : undefined,
-      detailsUrl: detailsUrlFor(analysis),
+      riskThresholds,
+      webUrl,
     });
     const summaryCommentId = await upsertSummary(octokit, {
       owner,
@@ -339,7 +333,32 @@ export function createAnalysisProcessor({
       },
     );
     log.info({ durationMs }, 'analysis completed');
+    await queueAutofix(current, data, log);
     return { status: 'completed' };
+  }
+
+  /**
+   * Queue auto-fix for the worst issues. Never for fork PRs (the fix branch could not be
+   * merged into the fork's head) and never fails the analysis: a fix is a bonus.
+   */
+  async function queueAutofix(analysis, data, log) {
+    if (!enqueueAutofix || analysis.fromFork !== false || !analysis.headRef) return;
+    try {
+      const fixable = pickFixable(await Issue.find({ analysisId: analysis._id }).lean());
+      if (!fixable.length) return;
+      const jobId = await enqueueAutofix({
+        analysisId: String(analysis._id),
+        issueIds: fixable.map((i) => String(i._id)),
+        installationId: data.installationId,
+        repoFullName: data.repoFullName,
+        prNumber: data.prNumber,
+        headSha: data.headSha,
+        headRef: analysis.headRef,
+      });
+      log.info({ jobId, issues: fixable.length }, 'auto-fix queued');
+    } catch (err) {
+      log.warn({ err: { message: err.message } }, 'could not queue auto-fix');
+    }
   }
 
   /** After the last retry: record the failure so the dashboard shows it. */

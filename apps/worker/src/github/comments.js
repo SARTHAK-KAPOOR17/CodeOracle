@@ -157,6 +157,7 @@ export function formatSummary({
   tools = [],
   llmTokens,
   risk, // { score, level, reasons } or undefined
+  fixes = [], // [{ status, prNumber, reason, title }]
   detailsUrl,
 }) {
   const sha = headSha.slice(0, 7);
@@ -187,6 +188,22 @@ export function formatSummary({
     }
     if (issues.length > rows.length) out.push('', `…and ${issues.length - rows.length} more.`);
     out.push('', '💬 = also posted as an inline comment.');
+  }
+
+  if (fixes.length) {
+    out.push('', '**🛠️ Auto-fix**');
+    for (const f of fixes) {
+      const title = cell(f.title, 120);
+      if (f.status === 'verified' || f.status === 'merged') {
+        out.push(`- ✅ Verified fix: #${f.prNumber} — ${title}`);
+      } else if (f.status === 'closed') {
+        out.push(`- Verified fix #${f.prNumber} was closed — ${title}`);
+      } else if (f.status === 'failed') {
+        out.push(`- ❌ Fix attempted, ${cell(f.reason ?? 'tests failed', 120)} — ${title}`);
+      } else {
+        out.push(`- ⏭️ Not fixed automatically (${cell(f.reason ?? 'skipped', 120)}) — ${title}`);
+      }
+    }
   }
 
   const degraded = tools.filter((t) => t.status !== 'ok');
